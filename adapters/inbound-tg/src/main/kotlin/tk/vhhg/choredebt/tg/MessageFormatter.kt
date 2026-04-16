@@ -132,6 +132,7 @@ class MessageFormatter {
         val text = buildString {
             appendLine("История операций:\n")
             ops.forEach {
+                append("[${it.createdAt.plusSeconds(3600*6)}] ".escapeMarkdown)
                 appendLine(formatOperation(it))
             }
         }
@@ -151,6 +152,8 @@ class MessageFormatter {
             p1 = op.person2
         }
         val owes = when {
+            p2.gender == Gender.FEMALE && op.operationType == OperationType.CHORE -> "внесла в общий фонд"
+            p2.gender == Gender.MALE && op.operationType == OperationType.CHORE -> "внёс в общий фонд"
             p2.gender == Gender.MALE && op.operationType == OperationType.DEBT -> "должен"
             p2.gender == Gender.FEMALE && op.operationType == OperationType.DEBT -> "должна"
             p2.gender == Gender.MALE && op.operationType == OperationType.RETURN -> "вернул"
@@ -159,7 +162,11 @@ class MessageFormatter {
             else -> "должен"
         }
         val reason = "(${op.reason})".escapeMarkdown
-        return "${p2.name} $owes ${p1.dative} $amount" + if (op.reason.isNotBlank()) " $reason" else ""
+        return if (op.operationType == OperationType.CHORE) {
+            "${p2.name} $owes $amount"
+        } else {
+            "${p2.name} $owes ${p1.dative} $amount"
+        } + if (op.reason.isNotBlank()) " $reason" else ""
     }
 
 
@@ -171,6 +178,8 @@ class MessageFormatter {
         )
 
     private fun isPerson1First(op: DebtOperation) =
-        op.amount > 0L && op.operationType == OperationType.DEBT ||
-                op.amount < 0L && op.operationType == OperationType.RETURN
+        op.amount > 0L && op.operationType in listOf(
+            OperationType.CHORE,
+            OperationType.DEBT
+        ) || op.amount < 0L && op.operationType == OperationType.RETURN
 }

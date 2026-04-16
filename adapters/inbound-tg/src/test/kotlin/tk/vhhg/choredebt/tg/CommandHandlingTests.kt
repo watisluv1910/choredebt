@@ -3,6 +3,7 @@ package tk.vhhg.choredebt.tg
 import tk.vhhg.choredebt.model.GroupId
 import tk.vhhg.choredebt.model.PersonId
 import tk.vhhg.choredebt.service.GetGroupService
+import tk.vhhg.choredebt.service.chore.PunishmentService
 import tk.vhhg.choredebt.service.debt.CancelDebtTransactionService
 import tk.vhhg.choredebt.service.debt.EachOweService
 import tk.vhhg.choredebt.service.debt.GetBalanceService
@@ -274,7 +275,30 @@ Person PersonId(value=2) вернул to Person PersonId(value=1) `50,00` и т�
 
 Person PersonId(value=2) должен to Person PersonId(value=1) `50,00`
 Person PersonId(value=2) вернул to Person PersonId(value=1) `50,00`
-Person PersonId(value=1) должна to Person PersonId(value=2) `10,00`""", sm?.text)
+Person PersonId(value=1) должна to Person PersonId(value=2) `10,00`""",
+            sm?.text?.replace(Regex("""\\\[.*] """), "")
+        )
+    }
+
+    @Test
+    fun testChoreHistory() {
+        1 group 1
+        2 group 1
+        3 group 1
+
+
+        PunishmentService(repo, personRepo).invoke(PersonId(2), PersonId(1), 3, "4")
+        PunishmentService(repo, personRepo).invoke(PersonId(2), PersonId(3), 3, "4")
+        PunishmentService(repo, personRepo).invoke(PersonId(1), PersonId(3), 3, "4")
+
+        val sm = commandHandler.handleCommand(HistoryCommand("1", 1))
+        assertEquals("""История операций:
+
+Person PersonId(value=2) внёс в общий фонд `0,03` \(4\)
+Person PersonId(value=2) внёс в общий фонд `0,03` \(4\)
+Person PersonId(value=1) внесла в общий фонд `0,03` \(4\)""",
+            sm?.text?.replace(Regex("""\\\[.*] """), "")
+        )
     }
 
     @Test

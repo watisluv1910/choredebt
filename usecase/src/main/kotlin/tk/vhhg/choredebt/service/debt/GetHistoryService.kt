@@ -15,7 +15,7 @@ class GetHistoryService(
     private val personRepository: PersonRepository,
     private val historyLength: Long = DEFAULT_HISTORY_LENGTH
 ) {
-    companion object  { const val DEFAULT_HISTORY_LENGTH = 3L }
+    companion object  { const val DEFAULT_HISTORY_LENGTH = 1L }
 
     @Transactional
     operator fun invoke(
