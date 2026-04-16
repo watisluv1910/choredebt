@@ -1,0 +1,101 @@
+package tk.vhhg.choredebt.service.debt
+
+import tk.vhhg.choredebt.model.*
+import tk.vhhg.choredebt.port.DebtRepository
+import java.time.Instant
+
+class MockDebtRepository(
+    private val getGroupId: MutableMap<PersonId, GroupId>,
+    private val personRepository: MockPersonRepository
+) : DebtRepository {
+
+    fun clear() { operations.clear() }
+    private val operations = mutableListOf<DebtOperation>()
+
+    override fun getHistoryAtAndAfter(
+        afterDate: Instant,
+        groupId: GroupId
+    ): List<DebtOperation> {
+        return operations.filter { it.createdAt.isAfter(afterDate) && it.groupId == groupId }
+    }
+
+    override fun getGroupBalance(
+        personId: PersonId,
+        groupId: GroupId
+    ): List<Balance> {
+        val zeroOps = mutableListOf<DebtOperation>()
+            for (i in getGroupId) {
+                for (j in getGroupId) {
+                    if (i.key < j.key)
+                    zeroOps += DebtOperation(
+                        id = operations.size.toLong(),
+                        person1 = personRepository[i.key],
+                        person2 = personRepository[j.key],
+                        amount = 0,
+                        createdAt = Instant.now(),
+                        groupId = i.value,
+                        operationType = OperationType.DEBT,
+                        transactionId = getNextTransactionId(i.value),
+                        reason = "",
+                        cancelled = null,
+                    )
+                }
+            }
+        return (operations + zeroOps).filter { it.groupId == groupId }.groupingBy {
+            it.person1 to it.person2
+        }.fold(0L) { acc, e ->
+            acc + e.amount
+        }.map {
+            Balance(it.key.first, it.key.second, it.value)
+        }
+    }
+
+    override fun addDebt(
+        personId: PersonId,
+        obligorId: PersonId,
+        amount: Long,
+        reason: String,
+        type: OperationType,
+        txId: Long,
+        groupId: GroupId,
+        createdAt: Instant,
+        hasCorrespondingDebt: Boolean
+    ): DebtOperation {
+        val op = DebtOperation(
+            id = operations.size.toLong(),
+            person1 = personRepository[personId],
+            person2 = personRepository[obligorId],
+            amount = amount,
+            createdAt = Instant.now(),
+            groupId = getGroupId[personId]!!,
+            operationType = type,
+            transactionId = txId,
+            reason = reason,
+            hasCorrespondingDebt = hasCorrespondingDebt
+        )
+        operations.add(op)
+        return op
+    }
+
+    override fun getNextTransactionId(groupId: GroupId): Long {
+        return getLastTransactionId(groupId) + 1
+    }
+
+    override fun getLastTransactionId(groupId: GroupId): Long {
+        return operations.maxByOrNull { it.transactionId }?.transactionId ?: 0
+    }
+
+    override fun getLastTransaction(groupId: GroupId): List<DebtOperation> {
+        val lastTxId = getLastTransactionId(groupId)
+        return operations.filter { it.transactionId == lastTxId }
+    }
+
+    override fun removeTransaction(
+        transactionId: Long,
+        groupId: GroupId
+    ) {
+        operations.removeIf {
+            it.transactionId == transactionId && it.groupId == groupId
+        }
+    }
+}

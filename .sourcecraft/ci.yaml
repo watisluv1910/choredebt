@@ -1,0 +1,36 @@
+on:
+  push:
+    - workflows: deploy-to-server-workflow
+      filter:
+        branches: ["master"]
+
+workflows:
+  deploy-to-server-workflow:
+    tasks:
+      - test-build-deploy-task
+
+tasks:
+  - name: test-build-deploy-task
+    env:
+      HOST: ${{ secrets.HOST }}
+      USER: ${{ secrets.USER }}
+      KEY: ${{ secrets.KEY }}
+      PORT: ${{ secrets.PORT }}
+      REMOTE_PATH: ${{ secrets.REMOTE_PATH }}
+    cubes:
+      - name: setup-jdk
+        script:
+          - sudo apt update
+          - sudo apt install openjdk-21-jdk -y
+      - name: test
+        script:
+          - ./gradlew test
+      - name: jar
+        script:
+          - ./gradlew bootstrap:bootJar
+      - name: deploy
+        script:
+          - eval $(ssh-agent -s)
+          - echo "${{ secrets.KEY }}" | ssh-add -
+          - scp -o StrictHostKeyChecking=no -P $PORT bootstrap/build/libs/bootstrap.jar $USER@$HOST:$REMOTE_PATH/bootstrap.jar
+          - ssh -o StrictHostKeyChecking=no -p $PORT $USER@$HOST "$REMOTE_PATH/restart.sh"

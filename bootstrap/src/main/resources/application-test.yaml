@@ -1,0 +1,33 @@
+spring:
+  config:
+    import:
+      - file:../.db.properties
+      - file:../.username-mapping.properties
+      - file:../.bot-test.properties
+      - file:../.rest.properties
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+  datasource:
+    url: ${DB_ADDRESS}/${DB_NAME}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    url: ${DB_ADDRESS}/${DB_NAME}
+    user: ${DB_USER}
+    password: ${DB_PASSWORD}
+bot:
+  token: ${BOT_TOKEN}
+  name: ${BOT_NAME}
+  proxy-host: ${BOT_PROXY_HOST}
+  proxy-port: ${BOT_PROXY_PORT}
+server:
+  port: ${APP_PORT}
