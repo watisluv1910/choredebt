@@ -121,13 +121,17 @@ class CommandParser {
     }
 
     private fun parseAmount(value: String): Long? {
-        return try {
-            BigDecimal(value.replace(',', '.'))
-                .setScale(2, RoundingMode.HALF_UP)
-                .multiply(BigDecimal(CENTS_IN_UNIT))
-                .longValueExact()
-        } catch (_: NumberFormatException) {
+	return try {
+            value.split('+')
+		.sumOf { part ->
+                    BigDecimal(part.trim().replace(',', '.'))
+			.setScale(2, RoundingMode.HALF_UP)
+			.multiply(BigDecimal(CENTS_IN_UNIT))
+			.longValueExact()
+		}
+	} catch (_: NumberFormatException) {
             null
-        }
+	}
     }
+
 }
