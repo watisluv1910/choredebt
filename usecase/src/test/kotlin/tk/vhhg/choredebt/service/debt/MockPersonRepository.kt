@@ -9,6 +9,7 @@ class MockPersonRepository(
     private val groups: Map<PersonId, GroupId>
 ) : PersonRepository {
 
+
     override fun add(person: Person): PersonId {
         people.add(person)
         return person.id

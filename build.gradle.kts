@@ -21,11 +21,12 @@ tasks.register<Exec>("startPostgres") {
     )
 }
 
-tasks.register<Exec>("bootRunTest") {
-    commandLine(
-        "./gradlew", "bootstrap:bootRun",
-        "--args=--spring.profiles.active=test",
-    )
+tasks.register("bootRunTest") {
+    dependsOn(":bootstrap:bootRun")
+
+    project(":bootstrap").tasks.withType<org.springframework.boot.gradle.tasks.run.BootRun> {
+        systemProperty("spring.profiles.active", "test")
+    }
 }
 
 

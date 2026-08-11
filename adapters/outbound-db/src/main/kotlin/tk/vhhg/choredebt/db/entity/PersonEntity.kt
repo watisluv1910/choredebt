@@ -25,17 +25,20 @@ class PersonEntity(
     @Column(name = "name", nullable = false)
     val name: String,
 
-    @Column(name = "dative", nullable = true)
-    val dative: String? = null,
+    @Column(name = "dative", nullable = false)
+    val dative: String,
 
-    @Column(name = "pwd_hash", nullable = true)
-    val passwordHash: String? = null,
+    @Column(name = "pwd_hash", nullable = false)
+    val passwordHash: String,
 
     @Column(name = "group_id", nullable = false)
     val groupId: Int,
 
     @Column(name = "gender")
-    val gender: Boolean? = null
+    val gender: Boolean? = null,
+
+    @Column(name = "username", nullable = false)
+    val username: String
 )
 
 fun PersonEntity.toPerson() = Person(
@@ -43,5 +46,6 @@ fun PersonEntity.toPerson() = Person(
     name = name,
     groupId = GroupId(groupId),
     gender = gender.toGender(),
-    dative = dative
+    dative = dative,
+    username = username,
 )

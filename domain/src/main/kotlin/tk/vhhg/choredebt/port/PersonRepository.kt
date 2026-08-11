@@ -10,6 +10,8 @@ interface PersonRepository {
 
     operator fun get(personId: PersonId): Person?
 
-    fun add(person: Person): PersonId
+    fun add(person: Person, passwordHash: String): PersonId
+
+    fun getGroupPassword(personId: PersonId): String?
 
 }

@@ -1,3 +1,8 @@
 spring:
   application:
     name: choredebt
+auth:
+  issuer: choredebt
+  jwtSecret: B6+nRaNlEEEu37P3oc6tmHNINIjbaQH0
+  accessTokenExpiration: 5
+  refreshTokenExpiration: 20

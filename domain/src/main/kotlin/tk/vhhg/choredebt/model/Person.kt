@@ -5,7 +5,8 @@ data class Person(
     val name: String,
     val groupId: GroupId,
     val gender: Gender = Gender.UNKNOWN,
-    val dative: String? = null
+    val dative: String,
+    val username: String,
 ) {
     init {
         require(name.isNotBlank()) { "Name must not be blank ($this)" }

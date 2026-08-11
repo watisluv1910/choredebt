@@ -1,4 +1,4 @@
-package tk.vhhg.choredebt.tg
+/*package tk.vhhg.choredebt.tg
 
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.context.annotation.Bean
@@ -34,3 +34,4 @@ class BotBeans {
     @Bean("tgExecutor")
     fun provideTgExecutor(): Executor = Executors.newSingleThreadExecutor()
 }
+*/

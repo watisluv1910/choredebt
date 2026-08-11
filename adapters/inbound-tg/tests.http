@@ -1,0 +1,13 @@
+###
+# curl -v -s -X POST http://localhost:8080/punish -H "Content-Type: application/json" -d '{"punishedOne": 1, "amount": 100, "reason": "pou"}'
+POST http://localhost:8080/punish
+Content-Type: application/json
+
+{
+  "punishedOne": 1,
+  "other": 2,
+  "amount": 100,
+  "reason": "pou"
+}
+
+###
