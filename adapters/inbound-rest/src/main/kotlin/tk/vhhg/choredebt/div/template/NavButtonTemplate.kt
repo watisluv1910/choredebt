@@ -2,12 +2,14 @@ package tk.vhhg.choredebt.div.template
 
 import divkit.dsl.*
 import divkit.dsl.core.bind
+import divkit.dsl.core.expression
 import divkit.dsl.core.reference
 import divkit.dsl.scope.DivScope
 
 private val buttonTextReference = reference<String>("button-text")
 private val buttonBackgroundReference = reference<List<Background>>("button-background")
 private val buttonActionsReference = reference<List<Action>>("button-actions")
+private val buttonAlphaReference = reference<Double>("button-visibility")
 
 private val navButtonTemplate = template("nav-button-template") {
     text(
@@ -23,12 +25,19 @@ private val navButtonTemplate = template("nav-button-template") {
         text = buttonTextReference,
         background = buttonBackgroundReference,
         actions = buttonActionsReference,
+        alpha = buttonAlphaReference,
     )
 }
 
-fun DivScope.navButton(text: String, backgroundColor: String, actions: List<Action>) = render(
+fun DivScope.navButton(
+    text: String,
+    backgroundColor: String,
+    actions: List<Action>,
+    selectedId: String = "",
+) = render(
     navButtonTemplate,
     buttonTextReference bind text,
     buttonBackgroundReference bind listOf(solidBackground(color = color(backgroundColor))),
     buttonActionsReference bind actions,
+    buttonAlphaReference bind expression("@{selected == '$selectedId' ? 1 : 0.5}"),
 )
