@@ -12,10 +12,13 @@ class MockPersonRepository(
 
     private val people = mutableListOf<Person>()
 
-    override fun add(person: Person): PersonId {
+    override fun add(person: Person, passwordHash: String): PersonId {
         people.add(person)
         return person.id
     }
+
+    override fun getGroupPassword(personId: PersonId): String? =
+        throw UnsupportedOperationException("Should not be called")
 
     operator fun minus(personId: PersonId) {
         people.removeIf { it.id == personId }
@@ -33,7 +36,8 @@ class MockPersonRepository(
             name = "Person $personId",
             groupId = groups[personId] ?: GroupId(0),
             gender = personId.deriveGender(),
-            dative = "to Person $personId"
+            dative = "to Person $personId",
+            username = "User $personId",
         )
     }
     private fun PersonId.deriveGender(): Gender {

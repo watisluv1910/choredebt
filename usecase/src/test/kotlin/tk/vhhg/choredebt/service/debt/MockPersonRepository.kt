@@ -10,10 +10,13 @@ class MockPersonRepository(
 ) : PersonRepository {
 
 
-    override fun add(person: Person): PersonId {
+    override fun add(person: Person, passwordHash: String): PersonId {
         people.add(person)
         return person.id
     }
+
+    override fun getGroupPassword(personId: PersonId): String? =
+        throw UnsupportedOperationException("Should not be called")
 
     private val people = mutableListOf<Person>()
 
@@ -27,7 +30,9 @@ class MockPersonRepository(
         return Person(
             id = personId,
             name = "Person $personId",
-            groupId = groups[personId] ?: GroupId(0)
+            groupId = groups[personId] ?: GroupId(0),
+            dative = "to Person $personId",
+            username = "User $personId",
         )
     }
 }

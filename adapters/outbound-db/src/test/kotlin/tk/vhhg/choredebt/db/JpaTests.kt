@@ -27,6 +27,9 @@ class JpaTests(
                     name = "John",
                     groupId = 1,
                     gender = null,
+                    dative = "John",
+                    passwordHash = "",
+                    username = ""
                 )
             ),
             personJpaRepository.save(
@@ -34,6 +37,9 @@ class JpaTests(
                     name = "Mary",
                     groupId = 1,
                     gender = null,
+                    dative = "Mary",
+                    passwordHash = "",
+                    username = ""
                 )
             ),
             personJpaRepository.save(
@@ -41,6 +47,9 @@ class JpaTests(
                     name = "Josh",
                     groupId = 1,
                     gender = null,
+                    dative = "Josh",
+                    passwordHash = "",
+                    username = ""
                 )
             ),
         )
@@ -55,6 +64,9 @@ class JpaTests(
                     name = "John",
                     groupId = 1,
                     gender = null,
+                    dative = "John",
+                    passwordHash = "",
+                    username = ""
                 )
             ),
             personJpaRepository.save(
@@ -62,6 +74,9 @@ class JpaTests(
                     name = "Mary",
                     groupId = 1,
                     gender = null,
+                    dative = "Mary",
+                    passwordHash = "",
+                    username = ""
                 )
             ),
             personJpaRepository.save(
@@ -69,6 +84,9 @@ class JpaTests(
                     name = "Josh",
                     groupId = 1,
                     gender = null,
+                    dative = "Josh",
+                    passwordHash = "",
+                    username = ""
                 )
             ),
         )
@@ -98,6 +116,9 @@ class JpaTests(
                     name = "John",
                     groupId = 1,
                     gender = null,
+                    dative = "John",
+                    passwordHash = "",
+                    username = ""
                 )
             ),
             personJpaRepository.save(
@@ -105,6 +126,9 @@ class JpaTests(
                     name = "Mary",
                     groupId = 1,
                     gender = null,
+                    dative = "Mary",
+                    passwordHash = "",
+                    username = ""
                 )
             ),
             personJpaRepository.save(
@@ -112,6 +136,9 @@ class JpaTests(
                     name = "Josh",
                     groupId = 1,
                     gender = null,
+                    dative = "Josh",
+                    passwordHash = "",
+                    username = ""
                 )
             ),
         )

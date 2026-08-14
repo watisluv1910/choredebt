@@ -269,14 +269,18 @@ class RepoTests(
     private infix fun String.person(groupId: Int) = Person(
         PersonId(0),
         this,
-        GroupId(groupId)
+        GroupId(groupId),
+        username = "",
+        dative = this
     )
 
     private fun PersonRepository.create(name: String, groupId: Int): Person {
         return Person(
-            add(name person groupId),
+            add(name person groupId, ""),
             name,
-            GroupId(groupId)
+            GroupId(groupId),
+            username = "",
+            dative = name
         )
     }
 }
