@@ -1,8 +1,10 @@
 package tk.vhhg.choredebt.service.debt
 
+import tk.vhhg.choredebt.model.DebtOperation
 import tk.vhhg.choredebt.model.GroupId
 import tk.vhhg.choredebt.model.OperationType
 import tk.vhhg.choredebt.model.PersonId
+import java.time.Instant
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 
@@ -345,6 +347,89 @@ class DebtServicesTest {
             history[2].person2.id == PersonId(2)
         )
 
+    }
+
+    @Test
+    fun testHistoryPageEmpty() {
+        groups[PersonId(1)] = GroupId(1)
+        val page = getHistoryService(PersonId(1), cursor = null, limit = 20)
+        assert(page.items.isEmpty())
+        assert(page.nextCursor == null)
+    }
+
+    @Test
+    fun testHistoryPageOrdersAndNextCursorUnchanged() {
+        groups[PersonId(1)] = GroupId(1)
+        groups[PersonId(2)] = GroupId(1)
+
+        splitService.invoke(PersonId(1), listOf(PersonId(2)), 1000, "a")
+        splitService.invoke(PersonId(1), listOf(PersonId(2)), 2000, "b")
+        splitService.invoke(PersonId(1), listOf(PersonId(2)), 3000, "c")
+
+        val first = getHistoryService(PersonId(1), cursor = null, limit = 2)
+        assert(first.items.size == 2)
+        assert(first.items[0].reason == "c" && first.items[0].amount == 3000L)
+        assert(first.items[1].reason == "b" && first.items[1].amount == 2000L)
+        assert(first.nextCursor == first.items.last().id)
+
+        val second = getHistoryService(PersonId(1), cursor = first.nextCursor, limit = 2)
+        assert(second.items.size == 1)
+        assert(second.items[0].reason == "a" && second.items[0].amount == 1000L)
+        assert(second.nextCursor == null)
+    }
+
+    @Test
+    fun testHistoryPageCursorIgnoresNewerInsertsBetweenPages() {
+        groups[PersonId(1)] = GroupId(1)
+        groups[PersonId(2)] = GroupId(1)
+
+        splitService.invoke(PersonId(1), listOf(PersonId(2)), 1000, "a")
+        splitService.invoke(PersonId(1), listOf(PersonId(2)), 2000, "b")
+        splitService.invoke(PersonId(1), listOf(PersonId(2)), 3000, "c")
+        splitService.invoke(PersonId(1), listOf(PersonId(2)), 4000, "d")
+
+        val first = getHistoryService(PersonId(1), cursor = null, limit = 2)
+        assert(first.items.map { it.reason } == listOf("d", "c"))
+        assert(first.nextCursor == first.items.last().id)
+
+        splitService.invoke(PersonId(1), listOf(PersonId(2)), 5000, "interleaved-new")
+
+        val second = getHistoryService(PersonId(1), cursor = first.nextCursor, limit = 2)
+        assert(second.items.map { it.reason } == listOf("b", "a"))
+        assert(second.nextCursor == null)
+        assert(second.items.none { it.reason == "interleaved-new" })
+        assert(second.items.none { it.id in first.items.map { op -> op.id } })
+
+        val refreshed = getHistoryService(PersonId(1), cursor = null, limit = 2)
+        assert(refreshed.items.first().reason == "interleaved-new")
+    }
+
+    @Test
+    fun testHistoryPageKeepsCancelledOperations() {
+        groups[PersonId(1)] = GroupId(1)
+        groups[PersonId(2)] = GroupId(1)
+        val person1 = personRepo[PersonId(1)]
+        val person2 = personRepo[PersonId(2)]
+        repo.seed(
+            DebtOperation(
+                id = 10L,
+                person1 = person1,
+                person2 = person2,
+                amount = 500L,
+                createdAt = Instant.parse("2024-01-01T00:00:00Z"),
+                groupId = GroupId(1),
+                operationType = OperationType.DEBT,
+                transactionId = 1L,
+                reason = "cancelled-op",
+                cancelled = 99L,
+            )
+        )
+
+        val page = getHistoryService(PersonId(1), cursor = null, limit = 20)
+        assert(page.items.size == 1)
+        assert(page.items[0].reason == "cancelled-op")
+        assert(page.items[0].cancelled == 99L)
+        assert(page.nextCursor == null)
     }
 
     @Test

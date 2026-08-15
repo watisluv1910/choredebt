@@ -1,5 +1,6 @@
 package tk.vhhg.choredebt.db
 
+import org.springframework.data.domain.Limit
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Query
 import org.springframework.stereotype.Repository
@@ -12,6 +13,13 @@ interface DebtJpaRepository : JpaRepository<DebtOperationEntity, Long> {
         groupId: Int,
         afterDate: Long
     ): List<DebtOperationEntity>
+
+    @Query("""
+  SELECT d FROM DebtOperationEntity d
+  WHERE d.groupId = :groupId AND (:cursorId IS NULL OR d.id < :cursorId)
+  ORDER BY d.id DESC
+""")
+    fun findForHistory(groupId: Int, cursorId: Long?, limit: Limit): List<DebtOperationEntity>
 
     @Query("""
 SELECT d.person1.id as person1, d.person2.id as person2, SUM(d.amount) as amount

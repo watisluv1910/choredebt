@@ -7,15 +7,19 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestHeader
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.server.ResponseStatusException
 import tk.vhhg.choredebt.div.page.HiddenDebts
+import tk.vhhg.choredebt.div.page.HistoryRow
 import tk.vhhg.choredebt.div.page.ShownDebts
 import tk.vhhg.choredebt.div.page.SplitterWidget
+import tk.vhhg.choredebt.model.DebtOperation
 import tk.vhhg.choredebt.model.PersonId
 import tk.vhhg.choredebt.port.AuthRepository
 import tk.vhhg.choredebt.service.GetGroupService
 import tk.vhhg.choredebt.service.debt.GetBalanceService
+import tk.vhhg.choredebt.service.debt.GetHistoryService
 import tk.vhhg.choredebt.service.debt.SplitDebtService
 import tools.jackson.databind.json.JsonMapper
 
@@ -25,6 +29,7 @@ class DebtsDivController(
     private val getBalanceService: GetBalanceService,
     private val getGroupService: GetGroupService,
     private val splitDebtService: SplitDebtService,
+    private val getHistoryService: GetHistoryService,
 ) {
 
     @GetMapping("/div/debts")
@@ -32,6 +37,22 @@ class DebtsDivController(
         @RequestHeader("Authorization") authorization: String?,
         @RequestHeader("X-App-Version") appVersion: String,
     ): DebtsPageModel = buildDebtsPage(requireUser(authorization))
+
+    @GetMapping("/div/history")
+    fun history(
+        @RequestHeader("Authorization") authorization: String?,
+        @RequestHeader("X-App-Version") appVersion: String,
+        @RequestParam(required = false) cursor: Long?,
+        @RequestParam(required = false) limit: Long?,
+    ): HistoryPageDTO {
+        val userId = requireUser(authorization)
+        val clampedLimit = (limit ?: 20L).coerceIn(1L, 100L).toInt()
+        val page = getHistoryService(userId, cursor, clampedLimit)
+        return HistoryPageDTO(
+            items = page.items.map { op -> historyCard(op).json },
+            nextCursor = page.nextCursor,
+        )
+    }
 
     @PostMapping("/div/command")
     fun command(
@@ -88,5 +109,9 @@ class DebtsDivController(
 
     private fun card(div: DivScope.() -> Div) = divan {
         data(logId = "scaffold", div = div())
+    }
+
+    private fun historyCard(op: DebtOperation) = divan {
+        data(logId = "historyRow", div = HistoryRow(op))
     }
 }

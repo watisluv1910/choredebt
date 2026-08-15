@@ -19,6 +19,21 @@ class MockDebtRepository(
         return operations.filter { it.createdAt.isAfter(afterDate) && it.groupId == groupId }
     }
 
+    override fun getHistoryPage(
+        groupId: GroupId,
+        cursor: Long?,
+        limit: Int,
+    ): HistoryPage {
+        val filtered = operations
+            .filter { it.groupId == groupId }
+            .filter { cursor == null || it.id < cursor }
+            .sortedByDescending { it.id }
+        val hasMore = filtered.size > limit
+        val items = if (hasMore) filtered.take(limit) else filtered
+        val nextCursor = if (hasMore) items.lastOrNull()?.id else null
+        return HistoryPage(items = items, nextCursor = nextCursor)
+    }
+
     override fun getGroupBalance(
         personId: PersonId,
         groupId: GroupId

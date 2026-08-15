@@ -1,12 +1,17 @@
 package tk.vhhg.choredebt.div
 
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.springframework.http.HttpStatus
 import org.springframework.web.server.ResponseStatusException
 import tk.vhhg.choredebt.model.Balance
 import tk.vhhg.choredebt.model.DebtOperation
 import tk.vhhg.choredebt.model.GroupId
+import tk.vhhg.choredebt.model.HistoryPage
 import tk.vhhg.choredebt.model.OperationType
 import tk.vhhg.choredebt.model.Person
 import tk.vhhg.choredebt.model.PersonId
@@ -16,6 +21,7 @@ import tk.vhhg.choredebt.port.PersonRepository
 import tk.vhhg.choredebt.service.GetGroupService
 import tk.vhhg.choredebt.service.debt.EachOweService
 import tk.vhhg.choredebt.service.debt.GetBalanceService
+import tk.vhhg.choredebt.service.debt.GetHistoryService
 import tk.vhhg.choredebt.service.debt.SplitDebtService
 import tools.jackson.databind.json.JsonMapper
 import java.time.Instant
@@ -37,18 +43,26 @@ class DebtsDivControllerTest {
         Balance(person1 = alice, person2 = bob, amount = 50),
     )
 
-    private fun controller(): DebtsDivController {
+    private fun controller(debtRepo: FakeDebtRepository = defaultDebtRepo()): DebtsDivController {
         val personRepo = FakePersonRepository().apply {
             person = me
             people = members
         }
-        val debtRepo = FakeDebtRepository(balances, personRepo)
         return DebtsDivController(
             authRepository = FakeAuthRepository("me" to me.id),
             getBalanceService = GetBalanceService(debtRepo, personRepo),
             getGroupService = GetGroupService(personRepo),
             splitDebtService = SplitDebtService(EachOweService(debtRepo, personRepo)),
+            getHistoryService = GetHistoryService(debtRepo, personRepo),
         )
+    }
+
+    private fun defaultDebtRepo(): FakeDebtRepository {
+        val personRepo = FakePersonRepository().apply {
+            person = me
+            people = members
+        }
+        return FakeDebtRepository(balances, personRepo)
     }
 
     private fun cardJson(s: String) = JsonMapper.builder().build().readTree(s)
@@ -145,6 +159,107 @@ class DebtsDivControllerTest {
             controller().command("split/amount/1/reason/r/names/Alice", null, "1.0")
         }
     }
+
+    // --- Phase 4: GET /div/history ---
+
+    @Test
+    fun testHistoryEndpointReturnsParseableCardsAndCursor() {
+        val debtRepo = defaultDebtRepo()
+        debtRepo.seed(
+            DebtOperation(
+                id = 10L,
+                person1 = me,
+                person2 = alice,
+                amount = 100L,
+                createdAt = Instant.parse("2024-01-01T00:00:00Z"),
+                groupId = GroupId(1),
+                operationType = OperationType.DEBT,
+                transactionId = 1L,
+                reason = "lunch",
+            )
+        )
+        debtRepo.seed(
+            DebtOperation(
+                id = 11L,
+                person1 = me,
+                person2 = bob,
+                amount = -50L,
+                createdAt = Instant.parse("2024-01-02T00:00:00Z"),
+                groupId = GroupId(1),
+                operationType = OperationType.DEBT,
+                transactionId = 2L,
+                reason = "taxi",
+            )
+        )
+
+        val res = controller(debtRepo).history("Bearer some-token", "1.0", cursor = null, limit = 1L)
+        assertEquals(1, res.items.size)
+        assertEquals(11L, res.nextCursor)
+        val card = cardJson(res.items[0])
+        assertTrue(card.has("card"), "missing card: ${res.items[0]}")
+        assertTrue(card.has("templates"), "missing templates: ${res.items[0]}")
+        val json = card.toString()
+        assertTrue(json.contains("Me owes Bob"), "lender/obligor wrong in $json")
+        assertTrue(json.contains("taxi"), "reason missing in $json")
+        assertTrue(json.contains("50"), "amount missing in $json")
+    }
+
+    @Test
+    fun testHistoryEndpointUnauthorizedWithoutToken() {
+        val ex = assertFailsWith<ResponseStatusException> {
+            controller().history(null, "1.0", cursor = null, limit = null)
+        }
+        assertEquals(HttpStatus.UNAUTHORIZED, ex.statusCode)
+    }
+
+    @Test
+    fun testHistoryEndpointClampsLimit() {
+        val debtRepo = defaultDebtRepo()
+        repeat(5) { i ->
+            debtRepo.seed(
+                DebtOperation(
+                    id = i.toLong(),
+                    person1 = me,
+                    person2 = alice,
+                    amount = 10L,
+                    createdAt = Instant.parse("2024-01-01T00:00:00Z"),
+                    groupId = GroupId(1),
+                    operationType = OperationType.DEBT,
+                    transactionId = i.toLong(),
+                    reason = "op-$i",
+                )
+            )
+        }
+        val res = controller(debtRepo).history("Bearer some-token", "1.0", cursor = null, limit = 0L)
+        assertEquals(1, res.items.size)
+        assertNotNull(res.nextCursor)
+    }
+
+    @Test
+    fun testHistoryEndpointIncludesCancelled() {
+        val debtRepo = defaultDebtRepo()
+        debtRepo.seed(
+            DebtOperation(
+                id = 42L,
+                person1 = me,
+                person2 = alice,
+                amount = 75L,
+                createdAt = Instant.parse("2024-01-01T00:00:00Z"),
+                groupId = GroupId(1),
+                operationType = OperationType.DEBT,
+                transactionId = 1L,
+                reason = "cancelled-lunch",
+                cancelled = 99L,
+            )
+        )
+        val res = controller(debtRepo).history("Bearer some-token", "1.0", cursor = null, limit = null)
+        assertEquals(1, res.items.size)
+        assertNull(res.nextCursor)
+        val json = cardJson(res.items[0]).toString()
+        assertTrue(json.contains("Cancelled"), "missing cancelled mark in $json")
+        assertTrue(json.contains("Alice owes Me"), "owes text missing in $json")
+        assertTrue(json.contains("cancelled-lunch"), "reason missing in $json")
+    }
 }
 
 private class FakePersonRepository : PersonRepository {
@@ -169,6 +284,10 @@ private class FakeDebtRepository(
 
     init {
         for (b in initial) net[b.person1.id to b.person2.id] = b.amount
+    }
+
+    fun seed(op: DebtOperation) {
+        operations += op
     }
 
     override fun getGroupBalance(personId: PersonId, groupId: GroupId): List<Balance> =
@@ -216,6 +335,18 @@ private class FakeDebtRepository(
     override fun getLastTransaction(groupId: GroupId): List<DebtOperation> = operations.toList()
     override fun getHistoryAtAndAfter(afterDate: Instant, groupId: GroupId): List<DebtOperation> =
         operations.filter { it.createdAt >= afterDate }
+    override fun getHistoryPage(groupId: GroupId, cursor: Long?, limit: Int): HistoryPage {
+        val filtered = operations
+            .filter { it.groupId == groupId }
+            .filter { cursor == null || it.id < cursor }
+            .sortedByDescending { it.id }
+        val hasMore = filtered.size > limit
+        val items = if (hasMore) filtered.take(limit) else filtered
+        return HistoryPage(
+            items = items,
+            nextCursor = if (hasMore) items.lastOrNull()?.id else null,
+        )
+    }
     override fun removeTransaction(transactionId: Long, groupId: GroupId) {
         operations.removeAll { it.transactionId == transactionId }
     }

@@ -3,6 +3,7 @@ package tk.vhhg.choredebt.service.debt
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import tk.vhhg.choredebt.model.DebtOperation
+import tk.vhhg.choredebt.model.HistoryPage
 import tk.vhhg.choredebt.model.PersonId
 import tk.vhhg.choredebt.port.DebtRepository
 import tk.vhhg.choredebt.port.PersonRepository
@@ -26,5 +27,11 @@ class GetHistoryService(
         val afterDate =
             Instant.now().minus(days ?: historyLength, ChronoUnit.DAYS)
         return debtRepository.getHistoryAtAndAfter(afterDate, groupId)
+    }
+
+    @Transactional
+    operator fun invoke(personId: PersonId, cursor: Long?, limit: Int): HistoryPage {
+        val groupId = personRepository[personId]?.groupId ?: return HistoryPage(emptyList(), null)
+        return debtRepository.getHistoryPage(groupId, cursor, limit)
     }
 }

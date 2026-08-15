@@ -1039,6 +1039,18 @@ There is no separate checkbox element; use `switch(isOnVariable = "...")`. Check
 == true`. For a list of checkboxes where the group size is known server-side, declare one boolean
 variable per member (`sel_<id>`) and render one `switch` per member.
 
+## History page (`GET /div/history`)
+
+Cursor-paginated history lives on **`DebtsDivController`** (not a separate controller):
+
+- `GET /div/history?limit=20&cursor=<id>` → `HistoryPageDTO { items: List<String>, nextCursor: Long? }`
+- Each `items` entry is a full DivKit card JSON string (`divan { data(logId = "historyRow", div = HistoryRow(op)) }`)
+- Row DSL: `div/page/HistoryRow.kt` — one card per `DebtOperation` (no merging by `transactionId`)
+- Presentation: `amount > 0` ⇒ person2 owes person1; else person1 owes person2. Cancelled rows get a
+  "Cancelled" badge + strikethrough (`strike = single`) + muted text color
+- Cursor is the raw row `id` (`Long`); `@RequestParam cursor: Long?`, `limit: Long?` (default 20,
+  clamped to 1..100); Spring returns 400 on non-numeric query values
+
 ## Update This File
 
 **CRITICAL**: When you implement new DivKit features:

@@ -1,5 +1,6 @@
 package tk.vhhg.choredebt.db
 
+import org.springframework.data.domain.Limit
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Repository
 import tk.vhhg.choredebt.db.entity.DebtOperationEntity
@@ -29,6 +30,23 @@ class DebtRepositoryImpl(
                 afterDate.serialize()
             )
             .map(DebtOperationEntity::toDebtOperation)
+    }
+
+    override fun getHistoryPage(
+        groupId: GroupId,
+        cursor: Long?,
+        limit: Int,
+    ): HistoryPage {
+        val rows = debtJpaRepository.findForHistory(
+            groupId.value,
+            cursor,
+            Limit.of(limit + 1),
+        )
+        val hasMore = rows.size > limit
+        val kept = if (hasMore) rows.dropLast(1) else rows
+        val items = kept.map(DebtOperationEntity::toDebtOperation)
+        val nextCursor = if (hasMore) items.lastOrNull()?.id else null
+        return HistoryPage(items = items, nextCursor = nextCursor)
     }
 
     override fun getGroupBalance(
