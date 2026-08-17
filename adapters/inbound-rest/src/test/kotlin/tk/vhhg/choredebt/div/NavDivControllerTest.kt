@@ -10,7 +10,7 @@ import tools.jackson.databind.json.JsonMapper
 
 class NavDivControllerTest {
 
-    private fun controller() = NavDivController(FakeNavAuthRepository(user = "me" to PersonId(1)))
+    private fun controller() = DivController(FakeNavAuthRepository(user = "me" to PersonId(1)))
 
     private fun cardJson(s: String) = JsonMapper.builder().build().readTree(s)
 
@@ -35,7 +35,7 @@ class NavDivControllerTest {
 
     @Test
     fun testNavEndpointUnauthorizedWithInvalidToken() {
-        val c = NavDivController(FakeNavAuthRepository(user = null))
+        val c = DivController(FakeNavAuthRepository(user = null))
         assertFailsWith<ResponseStatusException> {
             c.nav("Bearer bad-token", "1.0")
         }
