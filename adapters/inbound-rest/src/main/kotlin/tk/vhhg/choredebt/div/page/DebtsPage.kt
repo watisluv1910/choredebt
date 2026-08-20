@@ -57,6 +57,20 @@ internal fun classifyDebts(
     return shown to hidden
 }
 
+/** Shown + hidden debts in one card. `showHidden` is provided by an external controller. */
+internal fun DivScope.DebtsCard(
+    userId: PersonId,
+    balances: List<Balance>,
+): Div = container(
+    id = "debtsCard",
+    orientation = vertical,
+    width = matchParentSize(),
+    items = listOf(
+        ShownDebts(userId, balances),
+        HiddenDebts(userId, balances),
+    ),
+)
+
 /** Always-visible debts: the people the current user owes (type 1). */
 internal fun DivScope.ShownDebts(
     userId: PersonId,
@@ -171,9 +185,7 @@ internal fun DivScope.SplitterWidget(
                     border = border(
                         cornerRadius = 16,
                     ),
-                    action = action(logId = "split_submit").evaluate(
-                        url = expression(splitUrl(members))
-                    ),
+                    action = splitSubmitAction(members),
                     background = listOf(
                         solidBackground(color = color("#FFBCDEF0")),
                     ),
@@ -211,9 +223,7 @@ internal fun DivScope.SplitterWidget(
                     text = "Split",
                     fontSize = 28,
                     alignmentHorizontal = center,
-                    action = action(logId = "split_submit").evaluate(
-                        url = expression(splitUrl(members))
-                    ),
+                    action = splitSubmitAction(members),
                 ),
             ),
         )
@@ -221,10 +231,17 @@ internal fun DivScope.SplitterWidget(
 )
 
 
-/** Builds the `choredebt://split` URL that encodes every member's selection via `sel_<id>`. */
-private fun splitUrl(members: List<Person>): String {
+/** Download URL in `DivCommand` path form: `split/amount/.../reason/.../names/...`. */
+private fun DivScope.splitSubmitAction(members: List<Person>) = action(
+    logId = "split_submit",
+    typed = actionDownload().evaluate(
+        url = expression(splitCommandUrl(members)),
+    ),
+)
+
+private fun splitCommandUrl(members: List<Person>): String {
     val names = members.joinToString("") { person ->
         "@{encodeUri(sel_${person.id.value} ? '${person.name},' : '')}"
     }
-    return "choredebt://split?amount=@{encodeUri(money)}&reason=@{encodeUri(reason)}&names=$names"
+    return "split/amount/@{encodeUri(money)}/reason/@{encodeUri(reason)}/names/$names"
 }

@@ -1,0 +1,240 @@
+package tk.vhhg.choredebt.div
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+import org.springframework.http.HttpStatus
+import org.springframework.http.MediaType
+import org.springframework.web.server.ResponseStatusException
+import tk.vhhg.choredebt.div.sse.SseHub
+import tk.vhhg.choredebt.model.Balance
+import tk.vhhg.choredebt.model.DebtOperation
+import tk.vhhg.choredebt.model.GroupId
+import tk.vhhg.choredebt.model.HistoryPage
+import tk.vhhg.choredebt.model.OperationType
+import tk.vhhg.choredebt.model.Person
+import tk.vhhg.choredebt.model.PersonId
+import tk.vhhg.choredebt.port.AuthRepository
+import tk.vhhg.choredebt.port.DebtRepository
+import tk.vhhg.choredebt.port.PersonRepository
+import tk.vhhg.choredebt.service.GetGroupService
+import tk.vhhg.choredebt.service.debt.GetBalanceService
+import tk.vhhg.choredebt.service.debt.GetHistoryService
+import tools.jackson.databind.json.JsonMapper
+import java.time.Instant
+
+class DivSseControllerTest {
+
+    private val me = Person(PersonId(1), "Me", GroupId(1), dative = "me", username = "me")
+    private val alice = Person(PersonId(2), "Alice", GroupId(1), dative = "alice", username = "alice")
+    private val members = listOf(me, alice)
+
+    private fun harness() = Harness()
+
+    private inner class Harness {
+        val personRepo = FakeSsePersonRepository().apply {
+            person = me
+            people = members
+        }
+        val debtRepo = FakeSseDebtRepository(emptyList(), personRepo)
+        val factory = DebtsCardFactory(
+            getBalanceService = GetBalanceService(debtRepo, personRepo),
+            getGroupService = GetGroupService(personRepo),
+            getHistoryService = GetHistoryService(debtRepo, personRepo),
+        )
+        val hub = RecordingSseHub()
+        val controller = DivController(
+            authRepository = FakeSseAuthRepository("me" to me.id),
+            sseHub = hub,
+            cardsFactory = factory,
+        )
+    }
+
+    private fun cardJson(s: String) = JsonMapper.builder().build().readTree(s)
+
+    @Test
+    fun testSseUnauthorizedWithoutToken() {
+        val ex = assertFailsWith<ResponseStatusException> {
+            harness().controller.sse(null, "1.0")
+        }
+        assertEquals(HttpStatus.UNAUTHORIZED, ex.statusCode)
+    }
+
+    @Test
+    fun testSseUnauthorizedWithInvalidToken() {
+        val h = harness()
+        val c = DivController(
+            authRepository = FakeSseAuthRepository(user = null),
+            sseHub = h.hub,
+            cardsFactory = h.factory,
+        )
+        val ex = assertFailsWith<ResponseStatusException> {
+            c.sse("Bearer bad-token", "1.0")
+        }
+        assertEquals(HttpStatus.UNAUTHORIZED, ex.statusCode)
+        assertEquals(0, h.hub.size(me.id))
+    }
+
+    @Test
+    fun testSseConnectsAndSendsSnapshot() {
+        val h = harness()
+        val entity = h.controller.sse("Bearer some-token", "1.0")
+        assertEquals(HttpStatus.OK, entity.statusCode)
+        assertEquals("no", entity.headers.getFirst("X-Accel-Buffering"))
+        assertTrue(
+            entity.headers.contentType?.includes(MediaType.TEXT_EVENT_STREAM) == true,
+            "expected text/event-stream, got ${entity.headers.contentType}",
+        )
+        assertNotNull(entity.body)
+        assertEquals(1, h.hub.size(me.id))
+        assertEquals(1, h.hub.sent.size)
+        assertEquals("snapshot", h.hub.sent[0].second)
+        val json = cardJson(h.hub.sent[0].third)
+        val cards = json.get("cards")
+        assertNotNull(cards)
+        for (id in listOf("debtsCard", "splitterWidget", "nav")) {
+            assertTrue(cards.has(id), "missing $id in snapshot")
+            val card = cardJson(cards.get(id).asString())
+            assertTrue(card.has("card"), "missing card key in $id")
+            assertTrue(card.has("templates"), "missing templates key in $id")
+        }
+        assertTrue(json.get("latestOperationId").isNull)
+        assertTrue(json.get("latestHistoryJson").isNull)
+    }
+
+    @Test
+    fun testSseSnapshotFailureUnregistersEmitter() {
+        val personRepo = object : FakeSsePersonRepository() {
+            override fun get(personId: PersonId): Person? = throw IllegalStateException("db down")
+        }.apply {
+            person = me
+            people = members
+        }
+        val factory = DebtsCardFactory(
+            getBalanceService = GetBalanceService(FakeSseDebtRepository(emptyList(), personRepo), personRepo),
+            getGroupService = GetGroupService(personRepo),
+            getHistoryService = GetHistoryService(FakeSseDebtRepository(emptyList(), personRepo), personRepo),
+        )
+        val hub = SseHub()
+        val controller = DivController(
+            authRepository = FakeSseAuthRepository("me" to me.id),
+            sseHub = hub,
+            cardsFactory = factory,
+        )
+        val ex = assertFailsWith<IllegalStateException> {
+            controller.sse("Bearer some-token", "1.0")
+        }
+        assertEquals("db down", ex.message)
+        assertEquals(0, hub.size(me.id))
+    }
+
+    @Test
+    fun testSnapshotContainsThreeParseableCardsAndNullLatestHistoryWhenEmpty() {
+        val snapshot = harness().factory.snapshot(me.id)
+        val json = cardJson(snapshot.toJson())
+        val cards = json.get("cards")
+        assertNotNull(cards)
+        for (id in listOf("debtsCard", "splitterWidget", "nav")) {
+            assertTrue(cards.has(id), "missing $id in snapshot")
+            val card = cardJson(cards.get(id).asString())
+            assertTrue(card.has("card"), "missing card key in $id")
+            assertTrue(card.has("templates"), "missing templates key in $id")
+        }
+        val nav = cards.get("nav").asString()
+        assertTrue(nav.contains("choredebt://nav?tab=debts"), nav)
+        assertTrue(nav.contains("choredebt://nav?tab=history"), nav)
+        assertTrue(json.get("latestOperationId").isNull)
+        assertTrue(json.get("latestHistoryJson").isNull)
+    }
+
+    @Test
+    fun testSnapshotIncludesLatestHistoryWhenPresent() {
+        val h = harness()
+        h.debtRepo.seed(
+            DebtOperation(
+                id = 7L,
+                person1 = me,
+                person2 = alice,
+                amount = 25L,
+                createdAt = Instant.parse("2024-01-01T00:00:00Z"),
+                groupId = GroupId(1),
+                operationType = OperationType.DEBT,
+                transactionId = 1L,
+                reason = "coffee",
+            )
+        )
+        val snapshot = h.factory.snapshot(me.id)
+        assertEquals(7L, snapshot.latestOperationId)
+        assertNotNull(snapshot.latestHistoryJson)
+        val row = cardJson(snapshot.latestHistoryJson)
+        assertTrue(row.has("card") && row.has("templates"))
+        assertTrue(row.toString().contains("coffee"))
+        val json = cardJson(snapshot.toJson())
+        assertEquals(7L, json.get("latestOperationId").asLong())
+        assertFalse(json.get("latestHistoryJson").isNull)
+    }
+}
+
+private open class FakeSsePersonRepository : PersonRepository {
+    var person: Person? = null
+    var people: List<Person> = emptyList()
+    override fun getPeopleInGroup(groupId: GroupId): List<Person> = people
+    override fun get(personId: PersonId): Person? = person
+    override fun add(person: Person, passwordHash: String): PersonId = person.id
+    override fun getGroupPassword(personId: PersonId): String? = null
+}
+
+private class FakeSseDebtRepository(
+    initial: List<Balance>,
+    private val personRepo: FakeSsePersonRepository,
+) : DebtRepository {
+    private val net = mutableMapOf<Pair<PersonId, PersonId>, Long>()
+    private val operations = mutableListOf<DebtOperation>()
+    init {
+        for (b in initial) net[b.person1.id to b.person2.id] = b.amount
+    }
+    fun seed(op: DebtOperation) { operations += op }
+    override fun getGroupBalance(personId: PersonId, groupId: GroupId): List<Balance> =
+        net.map { (pair, amount) ->
+            Balance(
+                person1 = personRepo.people.first { it.id == pair.first },
+                person2 = personRepo.people.first { it.id == pair.second },
+                amount = amount,
+            )
+        }
+    override fun addDebt(
+        personId: PersonId,
+        obligorId: PersonId,
+        amount: Long,
+        reason: String,
+        type: OperationType,
+        txId: Long,
+        groupId: GroupId,
+        createdAt: Instant,
+        hasCorrespondingDebt: Boolean,
+    ): DebtOperation? = null
+    override fun getNextTransactionId(groupId: GroupId): Long = 0
+    override fun getLastTransactionId(groupId: GroupId): Long = 0
+    override fun getLastTransaction(groupId: GroupId): List<DebtOperation> = emptyList()
+    override fun getHistoryAtAndAfter(afterDate: Instant, groupId: GroupId) = operations
+    override fun getHistoryPage(groupId: GroupId, cursor: Long?, limit: Int): HistoryPage {
+        val filtered = operations
+            .filter { it.groupId == groupId }
+            .filter { cursor == null || it.id < cursor }
+            .sortedByDescending { it.id }
+        val hasMore = filtered.size > limit
+        val items = if (hasMore) filtered.take(limit) else filtered
+        return HistoryPage(items, if (hasMore) items.lastOrNull()?.id else null)
+    }
+    override fun removeTransaction(transactionId: Long, groupId: GroupId) {}
+}
+
+private class FakeSseAuthRepository(private val user: Pair<String, PersonId>?) : AuthRepository {
+    override fun login(username: String, password: String): Pair<String, String>? = null
+    override fun register(username: String, password: String, groupPassword: String?): Pair<String, String>? = null
+    override fun refresh(refreshToken: String): Pair<String, String>? = null
+    override fun extractUsernameAndPersonId(token: String): Pair<String, PersonId>? = user
+}

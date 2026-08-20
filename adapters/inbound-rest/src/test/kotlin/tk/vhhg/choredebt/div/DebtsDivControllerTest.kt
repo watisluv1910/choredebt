@@ -3,6 +3,7 @@ package tk.vhhg.choredebt.div
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -33,27 +34,31 @@ class DebtsDivControllerTest {
     private val bob = Person(PersonId(3), "Bob", GroupId(1), dative = "bob", username = "bob")
     private val members = listOf(me, alice, bob)
 
-    // One net balance per pair. Convention: amount > 0 => person2 owes person1.
+    // Convention: amount > 0 => person2 owes person1.
     private val balances = listOf(
-        // type 1 (shown): Me owes Alice (amount < 0 => person1 owes person2)
-        Balance(person1 = me, person2 = alice, amount = -100),
-        // type 2 (hidden): Bob owes Me (amount > 0 => person2 owes person1)
-        Balance(person1 = me, person2 = bob, amount = 30),
-        // type 3 (hidden): Bob owes Alice (amount > 0 => person2 owes person1)
-        Balance(person1 = alice, person2 = bob, amount = 50),
+        Balance(person1 = me, person2 = alice, amount = -100), // type 1: Me owes Alice
+        Balance(person1 = me, person2 = bob, amount = 30),     // type 2: Bob owes Me
+        Balance(person1 = alice, person2 = bob, amount = 50),  // type 3: Bob owes Alice
     )
 
-    private fun controller(debtRepo: FakeDebtRepository = defaultDebtRepo()): DebtsDivController {
+    private fun harness(debtRepo: FakeDebtRepository = defaultDebtRepo()) = Harness(debtRepo)
+
+    private inner class Harness(val debtRepo: FakeDebtRepository) {
         val personRepo = FakePersonRepository().apply {
             person = me
             people = members
         }
-        return DebtsDivController(
-            authRepository = FakeAuthRepository("me" to me.id),
+        val factory = DebtsCardFactory(
             getBalanceService = GetBalanceService(debtRepo, personRepo),
+            getGroupService = GetGroupService(personRepo),
+            getHistoryService = GetHistoryService(debtRepo, personRepo),
+        )
+        val controller = DebtsDivController(
+            authRepository = FakeAuthRepository("me" to me.id),
             getGroupService = GetGroupService(personRepo),
             splitDebtService = SplitDebtService(EachOweService(debtRepo, personRepo)),
             getHistoryService = GetHistoryService(debtRepo, personRepo),
+            cardsFactory = factory,
         )
     }
 
@@ -67,15 +72,37 @@ class DebtsDivControllerTest {
 
     private fun cardJson(s: String) = JsonMapper.builder().build().readTree(s)
 
-    // --- Phase 2: GET /div/debts ---
+    /** POST /div/command must be an empty div-patch ack, not DebtsPageModel. */
+    private fun assertEmptyCommandPatch(json: String) {
+        val node = cardJson(json)
+        assertFalse(node.has("shownDebts"), "must not return DebtsPageModel: $json")
+        assertFalse(node.has("hiddenDebts"), "must not return DebtsPageModel: $json")
+        assertFalse(node.has("splitterWidget"), "must not return DebtsPageModel: $json")
+        assertFalse(node.has("debtsCard"), "must not return card JSON as the command body: $json")
+        val patch = node.get("patch")
+        assertNotNull(patch, "missing patch object: $json")
+        assertTrue(patch.isObject, "patch is not an object: $json")
+        val changes = patch.get("changes")
+        assertTrue(
+            changes == null || (changes.isArray && changes.size() == 0),
+            "expected empty changes: $json",
+        )
+        for (key in listOf("on_applied_actions", "onAppliedActions")) {
+            val actions = patch.get(key) ?: continue
+            assertTrue(actions.isArray && actions.size() == 0, "expected empty $key: $json")
+        }
+        for (key in listOf("on_failed_actions", "onFailedActions")) {
+            val actions = patch.get(key) ?: continue
+            assertTrue(actions.isArray && actions.size() == 0, "expected empty $key: $json")
+        }
+    }
+
+    // --- DebtsCardFactory (GET /div/debts is gone) ---
 
     @Test
-    fun testDebtsEndpointReturnsThreeCards() {
-        val res = controller().debts("Bearer some-token", "1.0")
-        assertTrue(res.shownDebts.isNotBlank(), "shownDebts is blank")
-        assertTrue(res.hiddenDebts.isNotBlank(), "hiddenDebts is blank")
-        assertTrue(res.splitterWidget.isNotBlank(), "splitterWidget is blank")
-        for (s in listOf(res.shownDebts, res.hiddenDebts, res.splitterWidget)) {
+    fun testDebtsCardAndSplitterAreWellFormed() {
+        val h = harness()
+        for (s in listOf(h.factory.debtsCard(me.id), h.factory.splitterWidget(me.id))) {
             val node = cardJson(s)
             assertTrue(node.has("card"), "missing card key: $s")
             assertTrue(node.has("templates"), "missing templates key: $s")
@@ -83,89 +110,55 @@ class DebtsDivControllerTest {
     }
 
     @Test
-    fun testShownDebtsCardHasOnlyYouOweRows() {
-        val res = controller().debts("Bearer some-token", "1.0")
-        val json = cardJson(res.shownDebts).toString()
-        assertTrue(json.contains("You owe Alice: 100"), "missing shown row in $json")
-        assertTrue(!json.contains("owes you"), "hidden rows leaked into shown: $json")
+    fun testDebtsCardMergesShownAndHiddenRows() {
+        val json = cardJson(harness().factory.debtsCard(me.id)).toString()
+        assertTrue(json.contains("debtsCard"), "missing debtsCard id in $json")
+        // type 1 — shown
+        assertTrue(json.contains("You owe Alice: 100"), "missing shown (type 1) row in $json")
+        // type 2 + 3 — hidden, now in the same card
+        assertTrue(json.contains("Bob owes you: 30"), "missing hidden (type 2) row in $json")
+        assertTrue(json.contains("Bob owes Alice: 50"), "missing hidden (type 3) row in $json")
+        // classification must not flip who owes whom
+        assertFalse(json.contains("Alice owes you"), "type-1 row misclassified in $json")
+        assertFalse(json.contains("You owe Bob"), "type-2 row misclassified in $json")
+        assertFalse(json.contains("Alice owes Bob"), "type-3 row misclassified in $json")
     }
 
     @Test
-    fun testHiddenDebtsCardHasHiddenRows() {
-        val res = controller().debts("Bearer some-token", "1.0")
-        val json = cardJson(res.hiddenDebts).toString()
-        assertTrue(json.contains("Bob owes you: 30"), "missing type-2 row in $json")
-        assertTrue(json.contains("Bob owes Alice: 50"), "missing type-3 row in $json")
-        assertTrue(json.contains("div-action://set_variable?name=showHidden"), "missing toggle in $json")
+    fun testDebtsCardDoesNotDeclareShowHiddenVariable() {
+        val json = cardJson(harness().factory.debtsCard(me.id)).toString()
+        assertTrue(
+            json.contains("div-action://set_variable?name=showHidden"),
+            "missing show/hide toggle in $json",
+        )
+        // Toggle uses an *external* DivVariableController; the card must not declare the variable.
+        assertFalse(
+            json.contains("\"name\":\"showHidden\""),
+            "showHidden must not be declared in the card: $json",
+        )
     }
 
     @Test
-    fun testSplitterCardHasMemberSwitches() {
-        val res = controller().debts("Bearer some-token", "1.0")
-        val json = cardJson(res.splitterWidget).toString()
+    fun testSplitterCardUsesActionDownloadNotCustomScheme() {
+        val json = cardJson(harness().factory.splitterWidget(me.id)).toString()
         for (id in listOf(1, 2, 3)) {
             assertTrue(json.contains("\"is_on_variable\":\"sel_$id\""), "missing switch sel_$id in $json")
         }
-        assertTrue(json.contains("choredebt://split"), "missing split action in $json")
+        assertTrue(
+            json.contains("split/amount/") && json.contains("/reason/") && json.contains("/names/"),
+            "missing DivCommand download path in $json",
+        )
+        assertTrue(
+            json.contains("download") || json.contains("div-action://download"),
+            "split submit must be actionDownload in $json",
+        )
+        assertFalse(json.contains("choredebt://split"), "old custom-scheme action still present: $json")
     }
 
     @Test
-    fun testDebtsEndpointUnauthorizedWithoutToken() {
-        assertFailsWith<ResponseStatusException> {
-            controller().debts(null, "1.0")
-        }
-    }
-
-    // --- Phase 3: POST /div/command ---
-
-    @Test
-    fun testSplitCommandCreatesTransaction() {
-        val c = controller()
-        // Me splits 60 with Alice only -> Me now owes Alice 100 + 60.
-        val res = c.command("split/amount/60/reason/lunch/names/Alice", "Bearer some-token", "1.0")
-        val shown = cardJson(res.shownDebts).toString()
-        assertTrue(shown.contains("You owe Alice: 40"), "split not reflected in $shown")
-    }
-
-    @Test
-    fun testSplitCommandAcrossMultipleMembers() {
-        val c = controller()
-        // Me splits 100 with Alice and Bob -> 50 each; Alice's and Bob's obligations to Me grow.
-        val res = c.command("split/amount/100/reason/dinner/names/Alice,Bob", "Bearer some-token", "1.0")
-        val shown = cardJson(res.shownDebts).toString()
-        val hidden = cardJson(res.hiddenDebts).toString()
-        assertTrue(shown.contains("You owe Alice: 50"), "alice row wrong in $shown")
-        assertTrue(hidden.contains("Bob owes you: 80"), "bob row wrong in $hidden")
-    }
-
-    @Test
-    fun testSplitCommandUnknownCommandReturnsPageUnchanged() {
-        val c = controller()
-        val res = c.command("bogus/x/1", "Bearer some-token", "1.0")
-        val shown = cardJson(res.shownDebts).toString()
-        assertTrue(shown.contains("You owe Alice: 100"), "unknown command changed state: $shown")
-    }
-
-    @Test
-    fun testSplitCommandInvalidAmountThrows() {
-        assertFailsWith<ResponseStatusException> {
-            controller().command("split/amount/abc/reason/r/names/Alice", "Bearer some-token", "1.0")
-        }
-    }
-
-    @Test
-    fun testSplitCommandUnauthorizedWithoutToken() {
-        assertFailsWith<ResponseStatusException> {
-            controller().command("split/amount/1/reason/r/names/Alice", null, "1.0")
-        }
-    }
-
-    // --- Phase 4: GET /div/history ---
-
-    @Test
-    fun testHistoryEndpointReturnsParseableCardsAndCursor() {
-        val debtRepo = defaultDebtRepo()
-        debtRepo.seed(
+    fun testLatestHistoryReturnsNewestOperationCard() {
+        val h = harness()
+        h.debtRepo.seed(
             DebtOperation(
                 id = 10L,
                 person1 = me,
@@ -178,7 +171,134 @@ class DebtsDivControllerTest {
                 reason = "lunch",
             )
         )
-        debtRepo.seed(
+        h.debtRepo.seed(
+            DebtOperation(
+                id = 11L,
+                person1 = me,
+                person2 = bob,
+                amount = -50L,
+                createdAt = Instant.parse("2024-01-02T00:00:00Z"),
+                groupId = GroupId(1),
+                operationType = OperationType.DEBT,
+                transactionId = 2L,
+                reason = "taxi",
+            )
+        )
+        val latest = h.factory.latestHistory(GroupId(1))
+        assertNotNull(latest)
+        assertEquals(11L, latest.first)
+        val node = cardJson(latest.second)
+        assertTrue(node.has("card") && node.has("templates"), "latest history is not a DivKit card")
+        val json = node.toString()
+        assertTrue(json.contains("taxi"), "reason missing in $json")
+        assertTrue(json.contains("Me owes Bob"), "lender/obligor wrong in $json")
+        assertFalse(json.contains("lunch"), "latest history must be the newest row, not an older one: $json")
+    }
+
+    @Test
+    fun testLatestHistoryEmptyGroup() {
+        assertNull(harness().factory.latestHistory(GroupId(1)))
+    }
+
+    // --- POST /div/command ---
+
+    @Test
+    fun testSplitCommandReturnsEmptyPatchAndPersists() {
+        val h = harness()
+        val patch = h.controller.command(
+            "split/amount/60/reason/lunch/names/Alice",
+            "Bearer some-token",
+            "1.0",
+        )
+        assertEmptyCommandPatch(patch)
+        val json = cardJson(h.factory.debtsCard(me.id)).toString()
+        // Starting Me owes Alice 100; Me splits 60 with Alice only → net 40.
+        assertTrue(json.contains("You owe Alice: 40"), "split not reflected in $json")
+        val latest = h.factory.latestHistory(GroupId(1))
+        assertNotNull(latest, "split must produce a latest history row")
+        assertTrue(cardJson(latest.second).toString().contains("lunch"), "latest history missing reason")
+    }
+
+    @Test
+    fun testSplitCommandAcrossMultipleMembers() {
+        val h = harness()
+        val patch = h.controller.command(
+            "split/amount/100/reason/dinner/names/Alice,Bob",
+            "Bearer some-token",
+            "1.0",
+        )
+        assertEmptyCommandPatch(patch)
+        val json = cardJson(h.factory.debtsCard(me.id)).toString()
+        assertTrue(json.contains("You owe Alice: 50"), "alice row wrong in $json")
+        assertTrue(json.contains("Bob owes you: 80"), "bob row wrong in $json")
+    }
+
+    @Test
+    fun testUnknownCommandReturnsEmptyPatchWithoutMutating() {
+        val h = harness()
+        val patch = h.controller.command("bogus/x/1", "Bearer some-token", "1.0")
+        assertEmptyCommandPatch(patch)
+        val json = cardJson(h.factory.debtsCard(me.id)).toString()
+        assertTrue(json.contains("You owe Alice: 100"), "unknown command changed state: $json")
+        assertNull(h.factory.latestHistory(GroupId(1)))
+    }
+
+    // TODO: handle invalid amounts more gracefully
+    @Test
+    fun testSplitCommandInvalidAmountIsBadRequest() {
+        val ex = assertFailsWith<ResponseStatusException> {
+            harness().controller.command(
+                "split/amount/abc/reason/r/names/Alice",
+                "Bearer some-token",
+                "1.0",
+            )
+        }
+        assertEquals(HttpStatus.BAD_REQUEST, ex.statusCode)
+    }
+
+    @Test
+    fun testSplitCommandUnauthorizedWithoutToken() {
+        val ex = assertFailsWith<ResponseStatusException> {
+            harness().controller.command("split/amount/1/reason/r/names/Alice", null, "1.0")
+        }
+        assertEquals(HttpStatus.UNAUTHORIZED, ex.statusCode)
+    }
+
+    @Test
+    fun testSplitCommandUnauthorizedWithInvalidToken() {
+        val h = harness()
+        val c = DebtsDivController(
+            authRepository = FakeAuthRepository(user = null),
+            getGroupService = GetGroupService(h.personRepo),
+            splitDebtService = SplitDebtService(EachOweService(h.debtRepo, h.personRepo)),
+            getHistoryService = GetHistoryService(h.debtRepo, h.personRepo),
+            cardsFactory = h.factory,
+        )
+        val ex = assertFailsWith<ResponseStatusException> {
+            c.command("split/amount/1/reason/r/names/Alice", "Bearer bad-token", "1.0")
+        }
+        assertEquals(HttpStatus.UNAUTHORIZED, ex.statusCode)
+    }
+
+    // --- GET /div/history (still the paging endpoint) ---
+
+    @Test
+    fun testHistoryEndpointReturnsParseableCardsAndCursor() {
+        val h = harness()
+        h.debtRepo.seed(
+            DebtOperation(
+                id = 10L,
+                person1 = me,
+                person2 = alice,
+                amount = 100L,
+                createdAt = Instant.parse("2024-01-01T00:00:00Z"),
+                groupId = GroupId(1),
+                operationType = OperationType.DEBT,
+                transactionId = 1L,
+                reason = "lunch",
+            )
+        )
+        h.debtRepo.seed(
             DebtOperation(
                 id = 11L,
                 person1 = me,
@@ -192,7 +312,7 @@ class DebtsDivControllerTest {
             )
         )
 
-        val res = controller(debtRepo).history("Bearer some-token", "1.0", cursor = null, limit = 1L)
+        val res = h.controller.history("Bearer some-token", "1.0", cursor = null, limit = 1L)
         assertEquals(1, res.items.size)
         assertEquals(11L, res.nextCursor)
         val card = cardJson(res.items[0])
@@ -202,21 +322,22 @@ class DebtsDivControllerTest {
         assertTrue(json.contains("Me owes Bob"), "lender/obligor wrong in $json")
         assertTrue(json.contains("taxi"), "reason missing in $json")
         assertTrue(json.contains("50"), "amount missing in $json")
+        assertTrue(json.contains("2024-01-02 00:00 UTC"), "absolute time missing in $json")
     }
 
     @Test
     fun testHistoryEndpointUnauthorizedWithoutToken() {
         val ex = assertFailsWith<ResponseStatusException> {
-            controller().history(null, "1.0", cursor = null, limit = null)
+            harness().controller.history(null, "1.0", cursor = null, limit = null)
         }
         assertEquals(HttpStatus.UNAUTHORIZED, ex.statusCode)
     }
 
     @Test
     fun testHistoryEndpointClampsLimit() {
-        val debtRepo = defaultDebtRepo()
+        val h = harness()
         repeat(5) { i ->
-            debtRepo.seed(
+            h.debtRepo.seed(
                 DebtOperation(
                     id = i.toLong(),
                     person1 = me,
@@ -230,15 +351,18 @@ class DebtsDivControllerTest {
                 )
             )
         }
-        val res = controller(debtRepo).history("Bearer some-token", "1.0", cursor = null, limit = 0L)
-        assertEquals(1, res.items.size)
-        assertNotNull(res.nextCursor)
+        val tooSmall = h.controller.history("Bearer some-token", "1.0", cursor = null, limit = 0L)
+        assertEquals(1, tooSmall.items.size)
+        assertNotNull(tooSmall.nextCursor)
+        val tooLarge = h.controller.history("Bearer some-token", "1.0", cursor = null, limit = 1000L)
+        assertEquals(5, tooLarge.items.size)
+        assertNull(tooLarge.nextCursor)
     }
 
     @Test
     fun testHistoryEndpointIncludesCancelled() {
-        val debtRepo = defaultDebtRepo()
-        debtRepo.seed(
+        val h = harness()
+        h.debtRepo.seed(
             DebtOperation(
                 id = 42L,
                 person1 = me,
@@ -252,7 +376,7 @@ class DebtsDivControllerTest {
                 cancelled = 99L,
             )
         )
-        val res = controller(debtRepo).history("Bearer some-token", "1.0", cursor = null, limit = null)
+        val res = h.controller.history("Bearer some-token", "1.0", cursor = null, limit = null)
         assertEquals(1, res.items.size)
         assertNull(res.nextCursor)
         val json = cardJson(res.items[0]).toString()
@@ -352,7 +476,7 @@ private class FakeDebtRepository(
     }
 }
 
-private class FakeAuthRepository(private val user: Pair<String, PersonId>) : AuthRepository {
+private class FakeAuthRepository(private val user: Pair<String, PersonId>?) : AuthRepository {
     override fun login(username: String, password: String): Pair<String, String>? = null
     override fun register(username: String, password: String, groupPassword: String?): Pair<String, String>? = null
     override fun refresh(refreshToken: String): Pair<String, String>? = null

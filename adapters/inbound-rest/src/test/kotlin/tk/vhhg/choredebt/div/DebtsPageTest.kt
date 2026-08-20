@@ -6,6 +6,7 @@ import divkit.dsl.divan
 import divkit.dsl.scope.DivScope
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import tk.vhhg.choredebt.div.page.DebtsCard
 import tk.vhhg.choredebt.div.page.HiddenDebts
 import tk.vhhg.choredebt.div.page.ShownDebts
 import tk.vhhg.choredebt.div.page.SplitterWidget
@@ -45,6 +46,20 @@ class DebtsPageTest {
             listOf("Bob owes you: 30", "Bob owes Alice: 50"),
             hidden.map { it.text },
         )
+    }
+
+    @Test
+    fun testDumpDebtsCard() {
+        println(card { DebtsCard(me.id, balances) }.json)
+    }
+
+    @Test
+    fun testDebtsCardContainsShownAndHidden() {
+        val json = card { DebtsCard(me.id, balances) }.json
+        assertEquals(true, json.contains("You owe Alice: 100"))
+        assertEquals(true, json.contains("Bob owes you: 30"))
+        assertEquals(true, json.contains("Bob owes Alice: 50"))
+        assertEquals(true, json.contains("\"id\":\"debtsCard\"") || json.contains("debtsCard"))
     }
 
     @Test

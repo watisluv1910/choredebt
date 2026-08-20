@@ -3,6 +3,7 @@ package tk.vhhg.choredebt.service.debt
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import tk.vhhg.choredebt.model.DebtOperation
+import tk.vhhg.choredebt.model.GroupId
 import tk.vhhg.choredebt.model.HistoryPage
 import tk.vhhg.choredebt.model.PersonId
 import tk.vhhg.choredebt.port.DebtRepository
@@ -32,6 +33,11 @@ class GetHistoryService(
     @Transactional
     operator fun invoke(personId: PersonId, cursor: Long?, limit: Int): HistoryPage {
         val groupId = personRepository[personId]?.groupId ?: return HistoryPage(emptyList(), null)
+        return invoke(groupId, cursor, limit)
+    }
+
+    @Transactional
+    operator fun invoke(groupId: GroupId, cursor: Long?, limit: Int): HistoryPage {
         return debtRepository.getHistoryPage(groupId, cursor, limit)
     }
 }

@@ -3,24 +3,49 @@ package tk.vhhg.choredebt.div
 import divkit.dsl.*
 import divkit.dsl.scope.DivScope
 import org.springframework.http.HttpStatus
+import org.springframework.http.MediaType
+import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.*
 import org.springframework.web.server.ResponseStatusException
-import tk.vhhg.choredebt.div.page.BottomNavBar
-import tk.vhhg.choredebt.div.page.NavItem
-import tk.vhhg.choredebt.div.page.RegisterPage
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
+import tk.vhhg.choredebt.div.sse.SseHub
 import tk.vhhg.choredebt.model.PersonId
 import tk.vhhg.choredebt.port.AuthRepository
+import tk.vhhg.choredebt.div.page.RegisterPage
 import tools.jackson.databind.json.JsonMapper
 
 @RestController
 class DivController(
     private val authRepository: AuthRepository,
+    private val sseHub: SseHub,
+    private val cardsFactory: DebtsCardFactory,
 ) {
 
     @GetMapping("/div/auth")
     fun authDiv(
         @RequestHeader("X-App-Version") appVersion: String
     ): String = card { RegisterPage() }.json
+
+    @GetMapping(path = ["/div/sse"], produces = [MediaType.TEXT_EVENT_STREAM_VALUE])
+    fun sse(
+        @RequestHeader("Authorization") authorization: String?,
+        @RequestHeader("X-App-Version") appVersion: String,
+    ): ResponseEntity<SseEmitter> {
+        val userId = requireUser(authorization)
+        val emitter = SseEmitter(0L)
+        sseHub.register(userId, emitter)
+        try {
+            sseHub.send(userId, "snapshot", cardsFactory.snapshot(userId).toJson())
+        } catch (e: Exception) {
+            sseHub.unregister(userId, emitter)
+            emitter.completeWithError(e)
+            throw e
+        }
+        return ResponseEntity.ok()
+            .header("X-Accel-Buffering", "no")
+            .contentType(MediaType.TEXT_EVENT_STREAM)
+            .body(emitter)
+    }
 
     @PatchMapping("/div")
     fun patch(
@@ -63,22 +88,6 @@ class DivController(
         }
     }
 
-    @GetMapping("/div/nav")
-    fun nav(
-        @RequestHeader("Authorization") authorization: String?,
-        @RequestHeader("X-App-Version") appVersion: String,
-    ): String {
-        requireUser(authorization)
-        return card {
-            BottomNavBar(
-                items = listOf(
-                    NavItem(id = "debts", label = "Debts"),
-                    NavItem(id = "history", label = "History"),
-                )
-            )
-        }.json
-    }
-
     private fun requireUser(authorization: String?): PersonId =
         (extractUser(authorization)
             ?: throw ResponseStatusException(HttpStatus.UNAUTHORIZED, "Tokens expired")).second
@@ -96,5 +105,4 @@ class DivController(
             div = div()
         )
     }
-
 }

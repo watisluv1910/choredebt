@@ -5,12 +5,16 @@ import org.springframework.transaction.annotation.Transactional
 import tk.vhhg.choredebt.model.DebtOperation
 import tk.vhhg.choredebt.model.PersonId
 import tk.vhhg.choredebt.port.DebtRepository
+import tk.vhhg.choredebt.port.GroupDebtsChangedPort
+import tk.vhhg.choredebt.port.NoOpGroupDebtsChangedPort
 import tk.vhhg.choredebt.port.PersonRepository
+import tk.vhhg.choredebt.service.notifyGroupDebtsChanged
 
 @Service
 class CancelDebtTransactionService(
     val debtRepository: DebtRepository,
-    val personRepository: PersonRepository
+    val personRepository: PersonRepository,
+    private val liveUpdates: GroupDebtsChangedPort = NoOpGroupDebtsChangedPort,
 ) {
     @Transactional
     operator fun invoke(personId: PersonId): List<DebtOperation>? {
@@ -19,6 +23,7 @@ class CancelDebtTransactionService(
         if (tx.isEmpty()) return null
         if (!personId.ownsTx(tx[0])) return null
         debtRepository.removeTransaction(tx[0].transactionId, groupId)
+        notifyGroupDebtsChanged(liveUpdates, groupId)
         return tx
     }
 

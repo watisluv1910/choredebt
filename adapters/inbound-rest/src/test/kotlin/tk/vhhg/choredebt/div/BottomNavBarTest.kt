@@ -30,7 +30,7 @@ class BottomNavBarTest {
         val json = card { BottomNavBar(items) }.json
         for (id in items.map { it.id }) {
             assertTrue(
-                json.contains("@{selected == '$id' ? 'visible' : 'gone'}"),
+                json.contains("@{selected == '$id' ? 1 : 0.5}"),
                 "missing @{selected} reference for '$id' in $json",
             )
         }

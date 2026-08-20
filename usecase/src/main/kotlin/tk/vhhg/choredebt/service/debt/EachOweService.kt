@@ -4,14 +4,18 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import tk.vhhg.choredebt.model.*
 import tk.vhhg.choredebt.port.DebtRepository
+import tk.vhhg.choredebt.port.GroupDebtsChangedPort
+import tk.vhhg.choredebt.port.NoOpGroupDebtsChangedPort
 import tk.vhhg.choredebt.port.PersonRepository
+import tk.vhhg.choredebt.service.notifyGroupDebtsChanged
 import java.time.Instant
 import kotlin.math.sign
 
 @Service
 class EachOweService(
     private val debtRepository: DebtRepository,
-    private val personRepository: PersonRepository
+    private val personRepository: PersonRepository,
+    private val liveUpdates: GroupDebtsChangedPort = NoOpGroupDebtsChangedPort,
 ) {
 
     @Transactional
@@ -80,6 +84,9 @@ class EachOweService(
                 groupId,
                 now,
             ) ?: return rollback(txId, groupId)
+        }
+        if (result.isNotEmpty()) {
+            notifyGroupDebtsChanged(liveUpdates, groupId)
         }
         return Transaction(obligors.size, amount*obligors.size, amount, result)
     }

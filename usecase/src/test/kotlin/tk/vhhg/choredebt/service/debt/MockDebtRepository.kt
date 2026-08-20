@@ -9,7 +9,10 @@ class MockDebtRepository(
     private val personRepository: MockPersonRepository
 ) : DebtRepository {
 
-    fun clear() { operations.clear() }
+    fun clear() {
+        operations.clear()
+        failAddDebt = false
+    }
     private val operations = mutableListOf<DebtOperation>()
 
     override fun getHistoryAtAndAfter(
@@ -70,6 +73,9 @@ class MockDebtRepository(
         }
     }
 
+    /** When true, the next [addDebt] returns null so callers take the rollback path. */
+    var failAddDebt: Boolean = false
+
     override fun addDebt(
         personId: PersonId,
         obligorId: PersonId,
@@ -80,7 +86,8 @@ class MockDebtRepository(
         groupId: GroupId,
         createdAt: Instant,
         hasCorrespondingDebt: Boolean
-    ): DebtOperation {
+    ): DebtOperation? {
+        if (failAddDebt) return null
         val op = DebtOperation(
             id = operations.size.toLong(),
             person1 = personRepository[personId],

@@ -3,8 +3,9 @@ package tk.vhhg.choredebt.div.page
 import divkit.dsl.*
 import divkit.dsl.scope.DivScope
 import tk.vhhg.choredebt.model.DebtOperation
-import java.time.Duration
 import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 
 /**
@@ -72,7 +73,7 @@ internal fun DivScope.HistoryRow(op: DebtOperation): Div {
             )
             add(
                 text(
-                    text = relativeTime(op.createdAt),
+                    text = absoluteTime(op.createdAt),
                     fontSize = 20,
                     textColor = color("#FF888888"),
                 )
@@ -81,13 +82,9 @@ internal fun DivScope.HistoryRow(op: DebtOperation): Div {
     )
 }
 
-internal fun relativeTime(createdAt: Instant, now: Instant = Instant.now()): String {
-    val seconds = Duration.between(createdAt, now).seconds.coerceAtLeast(0)
-    return when {
-        seconds < 60 -> "just now"
-        seconds < 3600 -> "${seconds / 60}m ago"
-        seconds < 86400 -> "${seconds / 3600}h ago"
-        seconds < 86400 * 30 -> "${seconds / 86400}d ago"
-        else -> createdAt.toString()
-    }
-}
+internal fun absoluteTime(createdAt: Instant): String =
+    ABSOLUTE_TIME_FORMATTER.format(createdAt)
+
+private val ABSOLUTE_TIME_FORMATTER: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'")
+        .withZone(ZoneOffset.UTC)
