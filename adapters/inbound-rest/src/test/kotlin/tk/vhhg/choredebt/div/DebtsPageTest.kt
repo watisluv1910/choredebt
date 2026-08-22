@@ -7,8 +7,6 @@ import divkit.dsl.scope.DivScope
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import tk.vhhg.choredebt.div.page.DebtsCard
-import tk.vhhg.choredebt.div.page.HiddenDebts
-import tk.vhhg.choredebt.div.page.ShownDebts
 import tk.vhhg.choredebt.div.page.SplitterWidget
 import tk.vhhg.choredebt.div.page.classifyDebts
 import tk.vhhg.choredebt.model.Balance
@@ -60,16 +58,6 @@ class DebtsPageTest {
         assertEquals(true, json.contains("Bob owes you: 30"))
         assertEquals(true, json.contains("Bob owes Alice: 50"))
         assertEquals(true, json.contains("\"id\":\"debtsCard\"") || json.contains("debtsCard"))
-    }
-
-    @Test
-    fun testDumpShownDebts() {
-        println(card { ShownDebts(me.id, balances) }.json)
-    }
-
-    @Test
-    fun testDumpHiddenDebts() {
-        println(card { HiddenDebts(me.id, balances) }.json)
     }
 
     @Test

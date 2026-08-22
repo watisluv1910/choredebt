@@ -1,0 +1,48 @@
+package tk.vhhg.choredebt.div.template
+
+import divkit.dsl.*
+import divkit.dsl.core.bind
+import divkit.dsl.core.reference
+import divkit.dsl.scope.DivScope
+
+private val textVariableRef = reference<String>("number-text-variable")
+private val hintRef = reference<String>("number-hint-ref")
+
+private val keyboardTypeRef = reference<Input.KeyboardType>("kbd-type")
+
+private val idRef = reference<String>("id-ref")
+
+private val inputTemplate = template("input-field") {
+    input(
+        background = listOf(solidBackground(color=color("#FFFFFF"))),
+        fontSize = 32,
+        border = border(cornerRadius = 16),
+        alignmentHorizontal = center,
+        width = matchParentSize(),
+        textAlignmentHorizontal = center,
+        paddings = edgeInsets(
+            top = 10,
+            bottom = 10,
+            left = 10,
+            right = 10
+        ),
+    ) + inputRefs(
+        id = idRef,
+        textVariable = textVariableRef,
+        hintText = hintRef,
+        keyboardType = keyboardTypeRef,
+    )
+}
+
+fun DivScope.inputField(
+    id: String,
+    textVariable: String,
+    hint: String,
+    keyboardType: Input.KeyboardType = single_line_text
+) = render(
+    inputTemplate,
+    idRef bind id,
+    textVariableRef bind textVariable,
+    hintRef bind hint,
+    keyboardTypeRef bind keyboardType,
+)

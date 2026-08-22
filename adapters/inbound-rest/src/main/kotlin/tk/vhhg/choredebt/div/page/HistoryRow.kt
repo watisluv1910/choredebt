@@ -1,12 +1,15 @@
 package tk.vhhg.choredebt.div.page
 
 import divkit.dsl.*
+import divkit.dsl.core.expression
 import divkit.dsl.scope.DivScope
 import tk.vhhg.choredebt.model.DebtOperation
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import kotlin.math.abs
+import tk.vhhg.choredebt.div.DefaultColors.PRIMARY
+import tk.vhhg.choredebt.div.DefaultColors.SECONDARY
 
 /**
  * One history list row for a single [DebtOperation].
@@ -34,7 +37,12 @@ internal fun DivScope.HistoryRow(op: DebtOperation): Div {
         orientation = vertical,
         width = matchParentSize(),
         paddings = edgeInsets(all = 12),
-        background = listOf(solidBackground(color = color("#0E000000"))),
+        margins = edgeInsets(all=16),
+        background = listOf(
+            solidBackground().evaluate(
+                color = expression("@{secondary !: $SECONDARY}")
+            )
+        ),
         border = border(cornerRadius = 12),
         items = buildList {
             if (cancelled) {

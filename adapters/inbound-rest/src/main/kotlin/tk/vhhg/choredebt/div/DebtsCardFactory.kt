@@ -32,14 +32,22 @@ class DebtsCardFactory(
 
     fun splitterWidget(userId: PersonId): String {
         val members = getGroupService(userId)
+        //return card { SplitterWidget(userId, members) }.json
         return card { SplitterWidget(userId, members) }.json
     }
 
     fun navCard(): String = card {
+//        BottomNavBar(
+//            items = listOf(
+//                NavItem(id = "debts", label = "Debts"),
+//                NavItem(id = "history", label = "History"),
+//            )
+//        )
         BottomNavBar(
             items = listOf(
-                NavItem(id = "debts", label = "Debts"),
-                NavItem(id = "history", label = "History"),
+                NavItem(id = "profile", label = "divkit-asset://profile.svg"),
+                NavItem(id = "debts", label = "divkit-asset://finance.svg"),
+                NavItem(id = "history", label = "divkit-asset://history.svg"),
             )
         )
     }.json

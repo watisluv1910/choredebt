@@ -1,6 +1,8 @@
 # ChoreDebt Project - Agent Guidance
 
-This document provides general guidance for AI agents working on the ChoreDebt project. For DivKit-specific UI development guidance, see `AGENTS-DIVKIT.md`.
+This document provides general guidance for AI agents working on the ChoreDebt project.
+
+For **DivKit Kotlin DSL syntax only** (how to compose UI with `divan-dsl`), see `AGENTS-DIVKIT.md`. Do not put DSL tutorials here; do not put architecture, HTTP, or auth details in `AGENTS-DIVKIT.md`.
 
 ## Project Overview
 
@@ -18,7 +20,7 @@ The project is organized into modules following hexagonal/clean architecture:
   - Pure business logic, no framework dependencies
 
 - **`usecase/`**: Application services and business logic implementations
-  - Services: `GetGroupService`, `GetGroupPasswordService`, `GetHistoryService`
+  - Services: `GetGroupService`, `GetGroupPasswordService`, `GetHistoryService`, balance/debt services
   - Orchestrates domain entities and repositories
   - Depends only on `domain/` module
 
@@ -32,18 +34,19 @@ The project is organized into modules following hexagonal/clean architecture:
 
 1. **Hexagonal Architecture**: Adapters can only depend on usecase module, not on each other
 2. **Dependency Inversion**: High-level modules don't depend on low-level implementations
-3. **Separation of Concerns**: UI logic separated from business logic
+3. **Separation of Concerns**: UI markup (DivKit DSL) is separate from business logic in usecase services
 
 ## Key Directories
 
-- `adapters/inbound-rest/src/main/kotlin/tk/vhhg/choredebt/div/`: DivKit UI definitions (see AGENTS-DIVKIT.md for guidance on DivKit usage for backend driven UI)
-  - `page/`: UI page components (RegisterPage, MainPageContent, ProfilePage, RootNavHost)
-  - `template/`: Reusable UI component templates (ButtonTemplate, PersonChipTemplate, etc.)
-  - `DivController.kt`: REST controller handling DivKit requests
-  - `DivCommand.kt`: Utility for constructing action URLs
+- `adapters/inbound-rest/src/main/kotlin/tk/vhhg/choredebt/div/`: DivKit UI and REST delivery
+  - `page/`: Screen/card builders (`RegisterPage`, `DebtsPage`, `BottomNavBar`, `HistoryRow`, …)
+  - `template/`: Reusable DSL helpers/templates (`textFieldWithHint`, `numberField`, `navButton`, …)
+  - Controllers / factories: `DivController`, `DebtsDivController`, `DebtsCardFactory`
+  - `DivCommand.kt`: Parses/builds action path URLs for backend commands
+  - `sse/`: Server-sent events for live card updates
 
 - `domain/src/main/kotlin/tk/vhhg/choredebt/`:
-  - `model/`: Data classes (Person, DebtOperation, etc.)
+  - `model/`: Data classes
   - `port/`: Repository interfaces
 
 - `usecase/src/main/kotlin/tk/vhhg/choredebt/service/`: Application services
@@ -66,72 +69,85 @@ The project is organized into modules following hexagonal/clean architecture:
 ### Dependencies
 
 Key dependencies in `adapters/inbound-rest`:
+
 - `com.yandex.divkit.kotlin-json-builder:divan-dsl:32.45.0`: DivKit Kotlin DSL
 - `org.springframework.boot:spring-boot-starter-webmvc`: Spring Web MVC
 - Project modules: `:usecase`
 
-## Backend Integration
+## DivKit UI in this project
 
-### REST Endpoints
+UI is built with the DivKit Kotlin DSL (`AGENTS-DIVKIT.md`). Cards are typically produced as JSON strings via helpers like:
 
-- `GET /div`: Returns initial DivKit UI card
-  - Requires `Authorization` header for authenticated users
-  - Returns `RegisterPage` for unauthenticated users
-  - Returns `RootNavHost` for authenticated users
+```kotlin
+private fun card(div: DivScope.() -> Div) = divan { data(logId = "scaffold", div = div()) }
+```
 
-- `PATCH /div`: Processes UI actions and returns updates
-  - Request body contains action URL from DivKit
-  - Returns `div-patch` format updates
-  - Parsed by `DivCommand` class
+### Layout of screens (current)
 
-### Authentication
+Authenticated main flow is **multiple DivViews** (not a single in-card `state` host):
 
-- Uses Bearer token authentication
-- Tokens passed via `Authorization: Bearer <token>` header
-- Token management via `AuthRepository` in domain layer
-- Special URL scheme: `choredebt://set-tokens?access=...&refresh=...` sets auth tokens
+- Debts card, splitter widget, bottom nav, history rows are separate cards assembled by `DebtsCardFactory` / controllers
+- Bottom nav items fire `choredebt://nav?tab=<id>` (handled in the Android app)
+- Register/login remains a DivKit form (`RegisterPage`) served for unauthenticated clients
 
-### Action Processing
+Older in-card navigation (`RootNavHost` + `div-action://set_state`) existed in previous commits and is valid DSL, but is not the current multi-card architecture.
 
-- Action URLs follow format: `div-action://download?url=command/param1/value1/param2/value2...`
-- Values are URL-encoded; use `encodeUri()` in expressions
-- `DivCommand` class parses these URLs into structured data
+### REST / Div endpoints (high level)
+
+- `GET /div`: Initial DivKit UI (register vs authenticated scaffold depending on auth)
+- `PATCH /div`: Processes UI actions; returns `div-patch` updates (`divanPatch { patch(...) }`)
+- History paging and debts-related routes live on the debts/div controllers (e.g. history cursor API returning row card JSON)
+
+Exact paths and DTOs: read the controllers under `div/`.
+
+### Authentication and custom URL schemes
+
+- Bearer tokens: `Authorization: Bearer <token>`
+- Token install from UI: `choredebt://set-tokens?access=...&refresh=...`
+- Tab navigation: `choredebt://nav?tab=...`
+- Backend commands often go through download-style actions whose path is parsed by `DivCommand` (`command/param/value/...` with `encodeUri` on values)
+
+### Variables that survive full card re-parse
+
+Card-local `booleanVariable(...)` resets when the card JSON is replaced. State that must survive a full re-render (e.g. `showHidden` on the debts card, `selected` on the nav bar) is declared in an **external** Android `DivVariableController` attached to that DivView. The card may reference `@{showHidden}` / `@{selected}` without declaring those variables in-card.
+
+### Action / patch conventions
+
+- Prefer typed DSL actions (`actionDownload`, `actionArrayInsertValue`, …) described in `AGENTS-DIVKIT.md`
+- Patches may update structure via `patchChange` and/or run `onAppliedActions` (e.g. insert into a client array variable) with empty `changes`
+- Domain data for screens comes from usecase services; controllers/factories call services and pass results into `DivScope` builders
+
+### UI code organization
+
+- Page builders: `internal fun DivScope.Name(...): Div = ...`
+- Shared visuals: `div/template/` (full `template`/`render` **or** simple `DivScope` extensions)
+- Mimic existing pages; keep business rules in usecase, not in DSL files
 
 ## Development Workflow
 
-1. **Study existing code**: Look at similar implementations before making changes
-2. **Follow patterns**: Mimic the style and structure of existing code
-3. **Compile frequently**: Use `gradle :adapters:inbound-rest:compileKotlin` to check for errors
-4. **Update documentation**: Add to `AGENTS-DIVKIT.md` when learning new DivKit patterns
-5. **Respect architecture**: Don't violate hexagonal architecture principles
+1. Study existing similar implementations
+2. Follow patterns already in the tree
+3. Compile frequently: `gradle :adapters:inbound-rest:compileKotlin`
+4. Document **DSL** discoveries in `AGENTS-DIVKIT.md`; document **project/architecture** discoveries here
+5. Respect hexagonal boundaries
 
 ## Important Notes
 
-- **Do not touch `inbound-tg/` module**: It's not needed for DivKit development
+- **Do not touch `inbound-tg/`** unless the task is explicitly about the Telegram adapter
 - **Module dependencies**: Adapters → Usecase → Domain (never adapters → other adapters)
 - **No framework code in domain**: Domain module should be pure Kotlin with no Spring annotations
-- **Service layer**: All business logic goes in usecase services, not in controllers
-- **DivKit-specific guidance**: See `AGENTS-DIVKIT.md` for detailed UI development patterns
-- **Template usage**: Use templates in `div/template/` package to reduce UI code duplication and ensure consistency
+- **Service layer**: Business logic in usecase services, not controllers
+- **DivKit DSL**: Learn from `AGENTS-DIVKIT.md` and existing `div/**/*.kt` — do not extract DSL jars for guidance
+- Prefer Kotlin type inference in DivKit markup (see style section in `AGENTS-DIVKIT.md`)
 
 ## Testing
 
-- No specific DivKit tests exist in the codebase
-- Rely on compilation success as primary validation
-- Manual testing may be required for UI behavior
-- Check for deprecation warnings (can usually be ignored but note for updates)
-
-## Update Process
-
-When implementing new features:
-
-1. Study existing similar implementations
-2. Add guidance to documentation files as you learn
-3. Test with compilation and manual verification
-4. Update guidance based on lessons learned
+- Prefer compilation and existing unit/controller tests under `adapters/inbound-rest/src/test`
+- Manual client checks may still be needed for visual/interaction behavior
+- Deprecation warnings from `DivScope.color` / `DivScope.url` are expected noise
 
 ## Getting Help
 
-- For DivKit questions: Consult `AGENTS-DIVKIT.md` and official DivKit documentation
-- For architecture questions: Refer to this document and examine existing code
-- Ask the user for clarification when unsure about implementation approach
+- DivKit **language**: `AGENTS-DIVKIT.md` and https://divkit.tech/docs/en/
+- Architecture / endpoints / auth: this file and the controllers/services in the repo
+- Ask the user when the intended product behavior is unclear

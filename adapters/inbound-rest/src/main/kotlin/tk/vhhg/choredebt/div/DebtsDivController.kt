@@ -2,6 +2,7 @@ package tk.vhhg.choredebt.div
 
 import divkit.dsl.divanPatch
 import divkit.dsl.patch
+import divkit.dsl.patchChange
 import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
@@ -86,7 +87,12 @@ class DebtsDivController(
 internal fun emptyCommandPatch(): String = JsonMapper.builder().build().writeValueAsString(
     divanPatch {
         patch(
-            changes = emptyList(),
+            changes = listOf(
+                patchChange(
+                    id = "nonexistent",
+                    items = emptyList()
+                )
+            ),
             onAppliedActions = emptyList(),
             onFailedActions = emptyList(),
         )

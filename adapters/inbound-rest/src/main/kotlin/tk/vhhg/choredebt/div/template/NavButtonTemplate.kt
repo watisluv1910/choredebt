@@ -11,33 +11,53 @@ private val buttonBackgroundReference = reference<List<Background>>("button-back
 private val buttonActionsReference = reference<List<Action>>("button-actions")
 private val buttonAlphaReference = reference<Double>("button-visibility")
 
+private val imageUrlReference = reference<Url>("image-url")
+
 private val navButtonTemplate = template("nav-button-template") {
-    text(
-        fontSize = 32,
+//    text(
+//        fontSize = 32,
+//        alignmentHorizontal = center,
+//        alignmentVertical = center,
+//        width = matchParentSize(),
+//        height = matchParentSize(),
+//        border = border(cornerRadius = 16),
+//        background = listOf(solidBackground(color = color("#FFBCDEF0"))),
+//    ).defer(
+//        text = buttonTextReference,
+//        background = buttonBackgroundReference,
+//        actions = buttonActionsReference,
+//        alpha = buttonAlphaReference,
+//    )
+    column(
         alignmentHorizontal = center,
-        alignmentVertical = center,
+        alignmentVertical = top,
         width = matchParentSize(),
         height = matchParentSize(),
-        border = border(cornerRadius = 16),
-        background = listOf(solidBackground(color = color("#FFBCDEF0"))),
-        actions = listOf(action(logId = "nav_main", url = url("div-action://set_state?state_id=0/rootNavHost/main&temporary=false")))
+        items = listOf(
+            image(
+                width = fixedSize(36),
+                height = fixedSize(36),
+                alignmentHorizontal = center,
+                alignmentVertical = top,
+            ).defer(imageUrl = imageUrlReference)
+        )
     ).defer(
-        text = buttonTextReference,
-        background = buttonBackgroundReference,
         actions = buttonActionsReference,
         alpha = buttonAlphaReference,
     )
+
 }
 
 fun DivScope.navButton(
     text: String,
-    backgroundColor: String,
+    //backgroundColor: String,
     actions: List<Action>,
     selectedId: String = "",
 ) = render(
     navButtonTemplate,
-    buttonTextReference bind text,
-    buttonBackgroundReference bind listOf(solidBackground(color = color(backgroundColor))),
+    //buttonTextReference bind text,
+    //buttonBackgroundReference bind listOf(solidBackground(color = color(backgroundColor))),
     buttonActionsReference bind actions,
     buttonAlphaReference bind expression("@{selected == '$selectedId' ? 1 : 0.5}"),
+    imageUrlReference bind url(text)
 )

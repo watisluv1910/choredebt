@@ -2,6 +2,7 @@ package tk.vhhg.choredebt.div.template
 
 import divkit.dsl.*
 import divkit.dsl.core.bind
+import divkit.dsl.core.expression
 import divkit.dsl.core.reference
 import divkit.dsl.scope.DivScope
 
@@ -10,9 +11,13 @@ private val numberHintRef = reference<String>("number-hint-ref")
 
 private val numberFieldTemplate = template("number-field-template") {
     input(
+        background = listOf(solidBackground(color=color("#FFFFFF"))),
         fontSize = 32,
+        border = border(
+            cornerRadius = 16
+        ),
         alignmentHorizontal = center,
-        width = wrapContentSize(),
+        width = matchParentSize(),
         textAlignmentHorizontal = center,
         paddings = edgeInsets(
             top = 10,
