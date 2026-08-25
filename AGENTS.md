@@ -109,7 +109,7 @@ Exact paths and DTOs: read the controllers under `div/`.
 
 ### Variables that survive full card re-parse
 
-Card-local `booleanVariable(...)` resets when the card JSON is replaced. State that must survive a full re-render (e.g. `showHidden` on the debts card, `selected` on the nav bar) is declared in an **external** Android `DivVariableController` attached to that DivView. The card may reference `@{showHidden}` / `@{selected}` without declaring those variables in-card.
+Card-local `booleanVariable(...)` resets when the card JSON is replaced. State that must survive a full re-render (e.g. `showHidden` on the debts card, `currentDestination` on the nav bar) is declared in an **external** Android `DivVariableController` attached to that DivView. The card may reference `@{showHidden}` / `@{currentDestination}` without declaring those variables in-card.
 
 ### Action / patch conventions
 

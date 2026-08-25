@@ -6,14 +6,16 @@ import divkit.dsl.scope.DivScope
 import tk.vhhg.choredebt.div.DefaultColors
 import tk.vhhg.choredebt.div.DefaultColors.PRIMARY
 import tk.vhhg.choredebt.div.DefaultColors.SECONDARY
+import tk.vhhg.choredebt.div.Res
 import tk.vhhg.choredebt.div.template.inputField
 import tk.vhhg.choredebt.div.template.numberField
 import tk.vhhg.choredebt.div.template.textFieldWithHint
+import tk.vhhg.choredebt.div.template.wideButton
 import tk.vhhg.choredebt.model.Balance
 import tk.vhhg.choredebt.model.Person
 import tk.vhhg.choredebt.model.PersonId
 
-internal data class DebtRow(val text: String)
+internal data class DebtRow(val text: String, val amount: Long)
 
 /**
  * Splits pairwise net balances relative to the current user into:
@@ -38,23 +40,23 @@ internal fun classifyDebts(
         when {
             person1.id == userId ->
                 if (balance.amount > 0) {
-                    hidden += DebtRow("${person2.name} owes you: ${balance.amount}")
+                    hidden += DebtRow("${person2.name} owes you: ${balance.amount/100.0}", balance.amount)
                 } else {
-                    shown += DebtRow("You owe ${person2.name}: ${-balance.amount}")
+                    shown += DebtRow("You owe ${person2.name}: ${-balance.amount/100.0}", -balance.amount)
                 }
 
             person2.id == userId ->
                 if (balance.amount > 0) {
-                    shown += DebtRow("You owe ${person1.name}: ${balance.amount}")
+                    shown += DebtRow("You owe ${person1.name}: ${balance.amount/100.0}", balance.amount)
                 } else {
-                    hidden += DebtRow("${person1.name} owes you: ${-balance.amount}")
+                    hidden += DebtRow("${person1.name} owes you: ${-balance.amount/100.0}", -balance.amount)
                 }
 
             else ->
                 if (balance.amount > 0) {
-                    hidden += DebtRow("${person2.name} owes ${person1.name}: ${balance.amount}")
+                    hidden += DebtRow("${person2.name} owes ${person1.name}: ${balance.amount/100.0}", balance.amount)
                 } else {
-                    hidden += DebtRow("${person1.name} owes ${person2.name}: ${-balance.amount}")
+                    hidden += DebtRow("${person1.name} owes ${person2.name}: ${-balance.amount/100.0}", -balance.amount)
                 }
         }
     }
@@ -80,70 +82,113 @@ internal fun DivScope.DebtsCard(
     balances: List<Balance>,
 ): Div {
     val (shown, hidden) = classifyDebts(userId, balances)
-    return container(
+    return column(
+        itemSpacing = 16,
         paddings = edgeInsets(all = 16),
-        id = "debtsCard",
-        orientation = vertical,
-        width = matchParentSize(),
         items = buildList {
             shown.forEach { row ->
-                add(
-                    row(
-                        border = border(
-                            stroke = stroke(
-                                width = 2.0
-                            ).evaluate(
-                                color = expression("@{secondary !: $SECONDARY}")
-                            ),
-                            cornerRadius = 16,
+                add(wideButton(
+                    text = row.text,
+                    actions = listOf(
+                        action(
+                            logId = "move_amount",
+                            typed = actionSetVariable(
+                                variableName = "money",
+                                value = stringValue(
+                                    value = (row.amount/100.0).toString()
+                                )
+                            )
                         ),
-                        paddings = edgeInsets(all=4),
-                        items = text(
-                            text = row.text,
-                            fontSize = 28,
-                        ).asList()
+                        action(logId = "clipb", typed = actionCopyToClipboard(
+                            content = contentText(value = (row.amount/100.0).toString())
+                        ))
                     )
-
+                ))
+            }
+            hidden.forEach { row ->
+                add(
+                    wideButton(
+                        text = row.text,
+                        actions = emptyList()
+                    ) + textProps(
+                        alpha = 0.5
+                    )
                 )
             }
-            add(text(
-                fontSize = 28,
-                alignmentHorizontal = center,
-                paddings = edgeInsets(all = 12),
-                border = border(cornerRadius = 12),
-                background = listOf(solidBackground().evaluate(color = expression("@{secondary !: '#B6D3A5'}"))),
-                action = action(logId = "toggle_hidden").evaluate(
-                    url = expression("div-action://set_variable?name=showHidden&value=@{!showHidden}")
-                ),
-            ).evaluate(
-                text = expression("@{showHidden ? 'Hide debts' : 'Show debts'}")
-            ))
-            add(container(
-                id = "hiddenSection",
-                orientation = vertical,
-                itemSpacing = 8,
-                items = hidden.map { row ->
-                    row(
-                        border = border(
-                            stroke = stroke(
-                                width = 2.0,
-                            ).evaluate(
-                                color = expression("@{secondary !: $SECONDARY}")
-                            ),
-                            cornerRadius = 16,
-                        ),
-                        paddings = edgeInsets(all = 4),
-                        items = text(
-                            text = row.text,
-                            fontSize = 28,
-                        ).asList()
-                    )
-                },
-            ).evaluate(
-                visibility = expression("@{showHidden ? 'visible' : 'gone'}")
-            ))
-        },
+            if (isEmpty()) {
+                add(text(
+                    text = Res.no_debts.ru,
+                    width = matchParentSize(),
+                    textAlignmentHorizontal = center,
+                    fontSize = 16
+                ))
+            }
+        }
     )
+//    return container(
+//        paddings = edgeInsets(all = 16),
+//        id = "debtsCard",
+//        orientation = vertical,
+//        width = matchParentSize(),
+//        items = buildList {
+//            shown.forEach { row ->
+//                add(
+//                    row(
+//                        border = border(
+//                            stroke = stroke(
+//                                width = 2.0
+//                            ).evaluate(
+//                                color = expression("@{secondary !: $SECONDARY}")
+//                            ),
+//                            cornerRadius = 16,
+//                        ),
+//                        paddings = edgeInsets(all=4),
+//                        items = text(
+//                            text = row.text,
+//                            fontSize = 28,
+//                        ).asList()
+//                    )
+//
+//                )
+//            }
+//            add(text(
+//                fontSize = 28,
+//                alignmentHorizontal = center,
+//                paddings = edgeInsets(all = 12),
+//                border = border(cornerRadius = 12),
+//                background = listOf(solidBackground().evaluate(color = expression("@{secondary !: $SECONDARY}"))),
+//                action = action(logId = "toggle_hidden").evaluate(
+//                    url = expression("div-action://set_variable?name=showHidden&value=@{!showHidden}")
+//                ),
+//            ).evaluate(
+//                text = expression("@{showHidden ? 'Hide debts' : 'Show debts'}")
+//            ))
+//            add(container(
+//                id = "hiddenSection",
+//                orientation = vertical,
+//                itemSpacing = 8,
+//                items = hidden.map { row ->
+//                    row(
+//                        border = border(
+//                            stroke = stroke(
+//                                width = 2.0,
+//                            ).evaluate(
+//                                color = expression("@{secondary !: $SECONDARY}")
+//                            ),
+//                            cornerRadius = 16,
+//                        ),
+//                        paddings = edgeInsets(all = 4),
+//                        items = text(
+//                            text = row.text,
+//                            fontSize = 28,
+//                        ).asList()
+//                    )
+//                },
+//            ).evaluate(
+//                visibility = expression("@{showHidden ? 'visible' : 'gone'}")
+//            ))
+//        },
+//    )
 }
 
 /** Always-visible debts: the people the current user owes (type 1). */
@@ -221,8 +266,8 @@ internal fun DivScope.SplitterWidget(
     width = matchParentSize(),
     layoutMode = neighbourPageSize(neighbourPageWidth = fixedSize(value = 8)),
     items = listOf(
-        splitterPage("Split", members, "split"),
-        splitterPage("Each", members, "each"),
+        splitterPage(Res.split.ru, members, "split"),
+        splitterPage(Res.each.ru, members, "each"),
     ),
 )
 
@@ -240,7 +285,7 @@ fun DivScope.splitterPage(
     contentAlignmentHorizontal = center,
     width = matchParentSize(),
     variables = listOf(
-        stringVariable(name = "money", value = ""),
+        //stringVariable(name = "money", value = ""),
         stringVariable(name = "reason", value = ""),
     ) + members.map { person ->
         booleanVariable(name = "sel_${person.id.value}", value = false)
@@ -251,13 +296,13 @@ fun DivScope.splitterPage(
         inputField(
             id = "money_field",
             textVariable = "money",
-            hint = "amount",
+            hint = Res.how_much.ru,
             keyboardType = number
         ),
         inputField(
             id = "reason_field",
             textVariable = "reason",
-            hint = "reason",
+            hint = Res.reason.ru,
             keyboardType = single_line_text
         ),
         container(
@@ -292,23 +337,27 @@ fun DivScope.splitterPage(
             },
         ),
         text(
-            text = "Submit",
+            text = Res.submit.ru,
             fontSize = 28,
             width = wrapContentSize(),
             border = border(
                 cornerRadius = 16,
             ),
             actions = listOf(
-                splitSubmitAction(command, members),
-                action(logId="clearmoney", typed = actionSetVariable(variableName = "money", value=stringValue(value=""))),
-                action(logId="clearreason", typed = actionSetVariable(variableName = "reason", value=stringValue(value="")))
+                splitSubmitAction(command, members).evaluate(
+                    isEnabled = expression("@{${"len(money) != 0 && " + members.joinToString(separator = " || ", postfix = ")", prefix = "(") { "sel_${it.id.value}" }}}")
+                ),
+//                action(logId="clearmoney", typed = actionSetVariable(variableName = "money", value=stringValue(value=""))),
+//                action(logId="clearreason", typed = actionSetVariable(variableName = "reason", value=stringValue(value="")))
             ),
             background = listOf(
                 solidBackground().evaluate(
-                    color = expression("@{primary !: '#8FBE8F'}")
+                    color = expression("@{primary !: $PRIMARY}")
                 ),
             ),
             paddings = edgeInsets(start = 16, end = 16, top = 8, bottom = 8),
+        ).evaluate(
+            alpha = expression("@{${"len(money) != 0 && " + members.joinToString(separator = " || ", postfix = ")", prefix = "(") { "sel_${it.id.value}" }} ? 1 : 0.5}")
         ),
     ),
 )

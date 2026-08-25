@@ -14,10 +14,14 @@ import tk.vhhg.choredebt.model.HistoryPage
 import tk.vhhg.choredebt.model.OperationType
 import tk.vhhg.choredebt.model.Person
 import tk.vhhg.choredebt.model.PersonId
+import tk.vhhg.choredebt.model.Theme
 import tk.vhhg.choredebt.port.AuthRepository
 import tk.vhhg.choredebt.port.DebtRepository
 import tk.vhhg.choredebt.port.PersonRepository
+import tk.vhhg.choredebt.port.ThemeRepository
+import tk.vhhg.choredebt.service.GetGroupPasswordService
 import tk.vhhg.choredebt.service.GetGroupService
+import tk.vhhg.choredebt.service.GetThemesService
 import tk.vhhg.choredebt.service.debt.CancelDebtTransactionService
 import tk.vhhg.choredebt.service.debt.EachOweService
 import tk.vhhg.choredebt.service.debt.GetBalanceService
@@ -35,6 +39,10 @@ class DivLiveUpdateListenerTest {
 
     private fun harness(initial: List<Balance> = emptyList()) = Harness(initial)
 
+    private fun emptyThemes() = GetThemesService(object : ThemeRepository {
+        override fun findAll(): List<Theme> = emptyList()
+    })
+
     private inner class Harness(initial: List<Balance>) {
         val personRepo = LiveUpdatePersonRepository().apply { people = members }
         val debtRepo = LiveUpdateDebtRepository(initial, personRepo)
@@ -42,6 +50,8 @@ class DivLiveUpdateListenerTest {
             getBalanceService = GetBalanceService(debtRepo, personRepo),
             getGroupService = GetGroupService(personRepo),
             getHistoryService = GetHistoryService(debtRepo, personRepo),
+            getGroupPasswordService = GetGroupPasswordService(personRepo),
+            getThemesService = emptyThemes(),
         )
         val hub = RecordingSseHub()
         val listener = DivLiveUpdateListener(
@@ -132,7 +142,7 @@ class DivLiveUpdateListenerTest {
         assertDebtsUpdate(meEvents[0].third, expectedLatestId = latest.first, expectedReason = "lunch")
         assertDebtsUpdate(aliceEvents[0].third, expectedLatestId = latest.first, expectedReason = "lunch")
         val meCard = cardJson(cardJson(meEvents[0].third).get("debtsCard").asString()).toString()
-        assertTrue(meCard.contains("Alice owes you: 1000"), meCard)
+        assertTrue(meCard.contains("Alice owes you: 10"), meCard)
     }
 
     @Test

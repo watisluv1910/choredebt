@@ -23,15 +23,15 @@ class BottomNavBarTest {
 
     private val Any.json get() = JsonMapper.builder().build().writeValueAsString(this)
 
-    // --- Checkpoint 1: the generated card is well-formed and plumbs `selected` + nav actions ---
+    // --- Checkpoint 1: the generated card is well-formed and plumbs `currentDestination` + nav actions ---
 
     @Test
-    fun testNavBarCardHasSelectedReferenceForEachItem() {
+    fun testNavBarCardHasCurrentDestinationReferenceForEachItem() {
         val json = card { BottomNavBar(items) }.json
         for (id in items.map { it.id }) {
             assertTrue(
-                json.contains("@{selected == '$id' ? 1 : 0.5}"),
-                "missing @{selected} reference for '$id' in $json",
+                json.contains("@{currentDestination == '$id' ? 1 : 0.5}"),
+                "missing @{currentDestination} reference for '$id' in $json",
             )
         }
     }

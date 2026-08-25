@@ -17,10 +17,14 @@ import tk.vhhg.choredebt.model.HistoryPage
 import tk.vhhg.choredebt.model.OperationType
 import tk.vhhg.choredebt.model.Person
 import tk.vhhg.choredebt.model.PersonId
+import tk.vhhg.choredebt.model.Theme
 import tk.vhhg.choredebt.port.AuthRepository
 import tk.vhhg.choredebt.port.DebtRepository
 import tk.vhhg.choredebt.port.PersonRepository
+import tk.vhhg.choredebt.port.ThemeRepository
+import tk.vhhg.choredebt.service.GetGroupPasswordService
 import tk.vhhg.choredebt.service.GetGroupService
+import tk.vhhg.choredebt.service.GetThemesService
 import tk.vhhg.choredebt.service.debt.GetBalanceService
 import tk.vhhg.choredebt.service.debt.GetHistoryService
 import tools.jackson.databind.json.JsonMapper
@@ -34,17 +38,28 @@ class DivSseControllerTest {
 
     private fun harness() = Harness()
 
+    private fun emptyThemes() = GetThemesService(object : ThemeRepository {
+        override fun findAll(): List<Theme> = emptyList()
+    })
+
+    private fun factory(
+        personRepo: PersonRepository,
+        debtRepo: DebtRepository,
+    ) = DebtsCardFactory(
+        getBalanceService = GetBalanceService(debtRepo, personRepo),
+        getGroupService = GetGroupService(personRepo),
+        getHistoryService = GetHistoryService(debtRepo, personRepo),
+        getGroupPasswordService = GetGroupPasswordService(personRepo),
+        getThemesService = emptyThemes(),
+    )
+
     private inner class Harness {
         val personRepo = FakeSsePersonRepository().apply {
             person = me
             people = members
         }
         val debtRepo = FakeSseDebtRepository(emptyList(), personRepo)
-        val factory = DebtsCardFactory(
-            getBalanceService = GetBalanceService(debtRepo, personRepo),
-            getGroupService = GetGroupService(personRepo),
-            getHistoryService = GetHistoryService(debtRepo, personRepo),
-        )
+        val factory = factory(personRepo, debtRepo)
         val hub = RecordingSseHub()
         val controller = DivController(
             authRepository = FakeSseAuthRepository("me" to me.id),
@@ -95,7 +110,7 @@ class DivSseControllerTest {
         val json = cardJson(h.hub.sent[0].third)
         val cards = json.get("cards")
         assertNotNull(cards)
-        for (id in listOf("debtsCard", "splitterWidget", "nav")) {
+        for (id in listOf("debtsCard", "splitterWidget", "nav", "profileCard")) {
             assertTrue(cards.has(id), "missing $id in snapshot")
             val card = cardJson(cards.get(id).asString())
             assertTrue(card.has("card"), "missing card key in $id")
@@ -113,11 +128,8 @@ class DivSseControllerTest {
             person = me
             people = members
         }
-        val factory = DebtsCardFactory(
-            getBalanceService = GetBalanceService(FakeSseDebtRepository(emptyList(), personRepo), personRepo),
-            getGroupService = GetGroupService(personRepo),
-            getHistoryService = GetHistoryService(FakeSseDebtRepository(emptyList(), personRepo), personRepo),
-        )
+        val debtRepo = FakeSseDebtRepository(emptyList(), personRepo)
+        val factory = factory(personRepo, debtRepo)
         val hub = SseHub()
         val controller = DivController(
             authRepository = FakeSseAuthRepository("me" to me.id),
@@ -132,12 +144,12 @@ class DivSseControllerTest {
     }
 
     @Test
-    fun testSnapshotContainsThreeParseableCardsAndNullLatestHistoryWhenEmpty() {
-        val snapshot = harness().factory.snapshot(me.id)
+    fun testSnapshotContainsFourParseableCardsAndNullLatestHistoryWhenEmpty() {
+        val snapshot = harness().factory.snapshot(me.id, me.username)
         val json = cardJson(snapshot.toJson())
         val cards = json.get("cards")
         assertNotNull(cards)
-        for (id in listOf("debtsCard", "splitterWidget", "nav")) {
+        for (id in listOf("debtsCard", "splitterWidget", "nav", "profileCard")) {
             assertTrue(cards.has(id), "missing $id in snapshot")
             val card = cardJson(cards.get(id).asString())
             assertTrue(card.has("card"), "missing card key in $id")
@@ -146,6 +158,8 @@ class DivSseControllerTest {
         val nav = cards.get("nav").asString()
         assertTrue(nav.contains("choredebt://nav?tab=debts"), nav)
         assertTrue(nav.contains("choredebt://nav?tab=history"), nav)
+        val profile = cards.get("profileCard").asString()
+        assertTrue(profile.contains("choredebt://drop-tokens"), profile)
         assertTrue(json.get("latestOperationId").isNull)
         assertTrue(json.get("latestHistoryJson").isNull)
     }
@@ -166,7 +180,7 @@ class DivSseControllerTest {
                 reason = "coffee",
             )
         )
-        val snapshot = h.factory.snapshot(me.id)
+        val snapshot = h.factory.snapshot(me.id, me.username)
         assertEquals(7L, snapshot.latestOperationId)
         assertNotNull(snapshot.latestHistoryJson)
         val row = cardJson(snapshot.latestHistoryJson)

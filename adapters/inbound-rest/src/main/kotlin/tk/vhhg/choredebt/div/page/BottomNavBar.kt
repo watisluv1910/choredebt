@@ -3,6 +3,7 @@ package tk.vhhg.choredebt.div.page
 import divkit.dsl.*
 import divkit.dsl.core.expression
 import divkit.dsl.scope.DivScope
+import tk.vhhg.choredebt.div.DefaultColors.PRIMARY
 import tk.vhhg.choredebt.div.template.navButton
 
 internal data class NavItem(val id: String, val label: String)
@@ -14,14 +15,12 @@ internal data class NavItem(val id: String, val label: String)
  * The card imposes its own height (R3); Android wraps the DivView to that height and anchors it to
  * the bottom. Each item navigates via a `choredebt://nav?tab=<id>` action handled in app code.
  *
- * The `selected` variable (provided by an external `DivVariableController` attached to this DivView,
- * mechanism G) is referenced in each item's `visibility` expression. It is plumbed now so the
- * active-item highlight can be built on top of it later; it is deliberately NOT tied to any visual
- * effect yet.
+ * The `currentDestination` variable (provided by an external `DivVariableController` attached to this
+ * DivView, mechanism G) is referenced in each item's alpha expression for the active-tab highlight.
  */
 internal fun DivScope.BottomNavBar(items: List<NavItem>): Div = column(
     background = listOf(
-        solidBackground().evaluate(color = expression("@{primary !: '#8FBE8F'}"))
+        solidBackground().evaluate(color = expression("@{primary !: $PRIMARY}"))
     ),
     items = listOf(
         column(
@@ -43,6 +42,8 @@ internal fun DivScope.BottomNavBar(items: List<NavItem>): Div = column(
                         action(
                             logId = "nav_${item.id}",
                             url = url("choredebt://nav?tab=${item.id}"),
+                        ).evaluate(
+                            isEnabled = expression("@{currentDestination != '${item.id}'}")
                         )
                     ),
                     selectedId = item.id,

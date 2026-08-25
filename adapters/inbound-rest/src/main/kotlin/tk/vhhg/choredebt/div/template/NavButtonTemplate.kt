@@ -58,6 +58,6 @@ fun DivScope.navButton(
     //buttonTextReference bind text,
     //buttonBackgroundReference bind listOf(solidBackground(color = color(backgroundColor))),
     buttonActionsReference bind actions,
-    buttonAlphaReference bind expression("@{selected == '$selectedId' ? 1 : 0.5}"),
+    buttonAlphaReference bind expression("@{currentDestination == '$selectedId' ? 1 : 0.5}"),
     imageUrlReference bind url(text)
 )

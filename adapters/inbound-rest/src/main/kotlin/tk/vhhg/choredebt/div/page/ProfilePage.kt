@@ -1,0 +1,179 @@
+package tk.vhhg.choredebt.div.page
+
+import divkit.dsl.*
+import divkit.dsl.core.expression
+import divkit.dsl.scope.DivScope
+import tk.vhhg.choredebt.div.DefaultColors
+import tk.vhhg.choredebt.div.DefaultColors.ERROR
+import tk.vhhg.choredebt.div.DefaultColors.NO_ERROR
+import tk.vhhg.choredebt.div.DefaultColors.ON_PRIMARY
+import tk.vhhg.choredebt.div.DefaultColors.ON_SECONDARY
+import tk.vhhg.choredebt.div.DefaultColors.PRIMARY
+import tk.vhhg.choredebt.div.DefaultColors.SECONDARY
+import tk.vhhg.choredebt.div.Res
+import tk.vhhg.choredebt.div.template.memberChoice
+import tk.vhhg.choredebt.model.Theme
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
+
+internal fun DivScope.ProfilePage(
+    username: String,
+    groupPassword: String,
+    themes: List<Theme>,
+): Div {
+    val palettes = listOf(defaultTheme()) + themes
+    return container(
+        id = "profilePage",
+        orientation = vertical,
+        width = matchParentSize(),
+        paddings = edgeInsets(all = 16),
+        contentAlignmentHorizontal = center,
+        itemSpacing = 16,
+        items = listOf(
+            column(
+                width = matchParentSize(),
+                paddings = edgeInsets(all = 16),
+                itemSpacing = 8,
+                background = listOf(
+                    solidBackground().evaluate(
+                        color = expression("@{secondary !: $SECONDARY}")
+                    )
+                ),
+                border = border(cornerRadius = 16),
+                items = listOf(
+                    text(text = Res.your_username.ru, fontSize = 16),
+                    text(
+                        text = username,
+                        width = matchParentSize(),
+                        paddings = edgeInsets(all = 8),
+                        fontSize = 32,
+                        border = border(
+                            cornerRadius = 16,
+                            stroke = stroke(width = 2.0).evaluate(
+                                color = expression("@{primary !: $PRIMARY}")
+                            )
+                        )
+                    )
+                )
+            ),
+            column(
+                width = matchParentSize(),
+                paddings = edgeInsets(all = 16),
+                itemSpacing = 8,
+                background = listOf(
+                    solidBackground().evaluate(
+                        color = expression("@{secondary !: $SECONDARY}")
+                    )
+                ),
+                border = border(cornerRadius = 16),
+                items = listOf(
+                    text(text = Res.group_code_on_profile.ru, fontSize = 16),
+                    text(
+                        text = groupPassword,
+                        width = matchParentSize(),
+                        paddings = edgeInsets(all = 8),
+                        fontSize = 32,
+                        border = border(
+                            cornerRadius = 16,
+                            stroke = stroke(width = 2.0).evaluate(
+                                color = expression("@{primary !: $PRIMARY}")
+                            )
+                        )
+                    )
+                )
+            ),
+            column(
+                width = matchParentSize(),
+                paddings = edgeInsets(all = 16),
+                itemSpacing = 8,
+                background = listOf(
+                    solidBackground().evaluate(
+                        color = expression("@{secondary !: $SECONDARY}")
+                    )
+                ),
+                border = border(cornerRadius = 16),
+                items = listOf(
+                    text(text = Res.theme.ru, fontSize = 16),
+                    container(
+                        orientation = horizontal,
+                        width = matchParentSize(),
+                        itemSpacing = 8,
+                        background = listOf(
+                            solidBackground().evaluate(
+                                color = expression("@{primary !: $PRIMARY}")
+                            )
+                        ),
+                        border = border(cornerRadius = 16),
+                        contentAlignmentHorizontal = space_around,
+                        paddings = edgeInsets(all = 16),
+                        items = palettes.map { themeSquare(it) },
+                    ),
+                )
+            ),
+            text(
+                text = Res.logout.ru,
+                fontSize = 32,
+                width = wrapContentSize(),
+                border = border(cornerRadius = 16),
+                paddings = edgeInsets(start = 16, end = 16, top = 8, bottom = 8),
+                background = listOf(
+                    solidBackground().evaluate(
+                        color = expression("@{secondary !: $SECONDARY}")
+                    )
+                ),
+                action = action(
+                    logId = "logout",
+                    url = url("choredebt://drop-tokens"),
+                ),
+            ),
+        ),
+    )
+}
+
+internal fun DivScope.themeSquare(theme: Theme): Div = container(
+    width = fixedSize(40),
+    height = fixedSize(40),
+    border = border(
+        cornerRadius = 8,
+        stroke = stroke(width = 2.0).evaluate(
+            color = expression(themeSelectionStrokeExpression(theme))
+        ),
+    ),
+    background = listOf(solidBackground(color = color(theme.primary))),
+    action = action(
+        logId = "set_theme",
+        url = url(setThemeUrl(theme)),
+    ),
+)
+
+/** Default palette square — colors from [DefaultColors], not from the DB. */
+internal fun defaultTheme(): Theme = Theme(
+    primary = unquote(DefaultColors.PRIMARY),
+    secondary = unquote(DefaultColors.SECONDARY),
+    onPrimary = unquote(DefaultColors.ON_PRIMARY),
+    onSecondary = unquote(DefaultColors.ON_SECONDARY),
+    error = unquote(DefaultColors.ERROR),
+    noError = unquote(DefaultColors.NO_ERROR),
+)
+
+internal fun setThemeUrl(theme: Theme): String {
+    fun enc(value: String) = URLEncoder.encode(value, StandardCharsets.UTF_8)
+    return "choredebt://set-theme" +
+        "?primary=${enc(theme.primary)}" +
+        "&secondary=${enc(theme.secondary)}" +
+        "&onPrimary=${enc(theme.onPrimary)}" +
+        "&onSecondary=${enc(theme.onSecondary)}" +
+        "&error=${enc(theme.error)}" +
+        "&noError=${enc(theme.noError)}"
+}
+
+internal fun themeSelectionStrokeExpression(theme: Theme): String =
+    "@{(primary !: $PRIMARY) == '${theme.primary}' " +
+        "&& (secondary !: $SECONDARY) == '${theme.secondary}' " +
+        "&& (onPrimary !: $ON_PRIMARY) == '${theme.onPrimary}' " +
+        "&& (onSecondary !: $ON_SECONDARY) == '${theme.onSecondary}' " +
+        "&& (error !: $ERROR) == '${theme.error}' " +
+        "&& (noError !: $NO_ERROR) == '${theme.noError}' " +
+        "? '${theme.secondary}' : '${theme.primary}'}"
+
+private fun unquote(quoted: String): String = quoted.trim('\'')

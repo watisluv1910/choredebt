@@ -12,10 +12,11 @@ private val keyboardTypeRef = reference<Input.KeyboardType>("kbd-type")
 
 private val idRef = reference<String>("id-ref")
 
+private val fontSizeRef = reference<Int>("font-size")
+
 private val inputTemplate = template("input-field") {
     input(
         background = listOf(solidBackground(color=color("#FFFFFF"))),
-        fontSize = 32,
         border = border(cornerRadius = 16),
         alignmentHorizontal = center,
         width = matchParentSize(),
@@ -27,6 +28,7 @@ private val inputTemplate = template("input-field") {
             right = 10
         ),
     ) + inputRefs(
+        fontSize = fontSizeRef,
         id = idRef,
         textVariable = textVariableRef,
         hintText = hintRef,
@@ -38,11 +40,13 @@ fun DivScope.inputField(
     id: String,
     textVariable: String,
     hint: String,
-    keyboardType: Input.KeyboardType = single_line_text
+    keyboardType: Input.KeyboardType = single_line_text,
+    fontSize: Int = 32
 ) = render(
     inputTemplate,
     idRef bind id,
     textVariableRef bind textVariable,
     hintRef bind hint,
     keyboardTypeRef bind keyboardType,
+    fontSizeRef bind fontSize
 )

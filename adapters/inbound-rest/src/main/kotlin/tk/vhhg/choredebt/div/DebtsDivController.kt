@@ -17,6 +17,8 @@ import tk.vhhg.choredebt.service.GetGroupService
 import tk.vhhg.choredebt.service.debt.GetHistoryService
 import tk.vhhg.choredebt.service.debt.SplitDebtService
 import tools.jackson.databind.json.JsonMapper
+import java.math.BigDecimal
+import java.math.RoundingMode
 
 @RestController
 class DebtsDivController(
@@ -66,12 +68,31 @@ class DebtsDivController(
         val nameToId = getGroupService(userId).associateBy({ it.name }, { it.id })
         val obligors = selectedNames.mapNotNull { nameToId[it] }
 
-        val money = cmd["amount"]?.toLongOrNull()
+        val money = cmd["amount"]
+            ?.let(::parseAmount)
             ?: throw ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid amount")
         val reason = cmd["reason"] ?: ""
 
         splitDebtService(userId, obligors, money, reason)
             ?: throw ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "split failed")
+    }
+
+    companion object {
+        const val CENTS_IN_UNIT = 100
+    }
+
+    private fun parseAmount(value: String): Long? {
+        return try {
+            value.split('+')
+                .sumOf { part ->
+                    BigDecimal(part.trim().replace(',', '.'))
+                        .setScale(2, RoundingMode.HALF_UP)
+                        .multiply(BigDecimal(CENTS_IN_UNIT))
+                        .longValueExact()
+                }
+        } catch (_: NumberFormatException) {
+            null
+        }
     }
 
     private fun requireUser(authorization: String?): PersonId =

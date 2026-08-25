@@ -1,0 +1,359 @@
+package tk.vhhg.choredebt.div.page
+
+import divkit.dsl.scope.DivScope
+import divkit.dsl.*
+import divkit.dsl.core.expression
+import tk.vhhg.choredebt.div.DefaultColors
+import tk.vhhg.choredebt.div.Res
+import tk.vhhg.choredebt.div.template.inputField
+import tk.vhhg.choredebt.div.template.wideButton
+
+fun DivScope.NewRegisterPage() = state(
+    id = "auth_flow",
+    width = matchParentSize(),
+    height = matchParentSize(),
+    states = listOf(
+        stateItem(
+            stateId = "reg",
+            div = regColumn()
+        ),
+        stateItem(
+            stateId = "login",
+            div = loginColumn()
+        ),
+        stateItem(
+            stateId = "restore",
+            div = restorePassword()
+        ),
+    )
+)
+
+fun DivScope.regColumn() = column(
+    variables = listOf(
+        stringVariable(
+            name = "username_error",
+            value = ""
+        ),
+        stringVariable(
+            name = "grp_code_error",
+            value = ""
+        ),
+        stringVariable(
+            name = "username",
+            value = ""
+        ),
+        stringVariable(
+            name = "password",
+            value = ""
+        ),
+        booleanVariable(
+            name = "already_use",
+            value = false,
+        ),
+        stringVariable(
+            name = "grp",
+            value = ""
+        ),
+        stringVariable(
+            name = "confirm",
+            value = ""
+        ),
+    ),
+    width = matchParentSize(),
+    paddings = edgeInsets(all = 24),
+    itemSpacing = 16,
+    items = listOf(
+        text(
+            text = Res.registration.ru,
+            textAlignmentHorizontal = center,
+            width = matchParentSize(),
+            fontSize = 32,
+        ),
+        inputField(
+            id = "reg_username",
+            textVariable = "username",
+            hint = Res.username.ru,
+            fontSize = 24,
+        ),
+        inputField(
+            id = "reg_password",
+            textVariable = "password",
+            hint = Res.password.ru,
+            fontSize = 24,
+        ),
+        inputField(
+            id = "reg_confirm",
+            textVariable = "confirm",
+            hint = Res.confirm_password.ru,
+            fontSize = 24,
+        ),
+        text(
+            id = "do_already",
+            text = Res.my_friends_already_use.ru,
+            textAlignmentHorizontal = center,
+            width = matchParentSize(),
+
+            fontSize = 16,
+            border = border(
+                stroke = stroke(width = 2.0).evaluate(
+                    color = expression("@{already_use ? (secondary !: ${DefaultColors.SECONDARY}) : (primary !: ${DefaultColors.PRIMARY})}")
+                ),
+                cornerRadius = 16
+            ),
+            background = listOf(
+                solidBackground().evaluate(
+                    color = expression("@{already_use ? (primary !: ${DefaultColors.PRIMARY}) : (secondary !: ${DefaultColors.SECONDARY})}")
+                )
+            ),
+            paddings = edgeInsets(all = 8),
+            action = action(
+                logId = "use_or_not",
+                typed = actionSetVariable(
+                    variableName = "already_use",
+                    value = booleanValue().evaluate(
+                        value = expression("@{!already_use}"),
+                    )
+                )
+            ),
+        ),
+//        text(
+//            id = "do_already",
+//            text = Res.my_friends_already_use.ru,
+//            textAlignmentHorizontal = center,
+//            width = matchParentSize(),
+//            fontSize = 16,
+//            border = border(
+//                stroke = stroke(width = 2.0).evaluate(
+//                    color = expression("@{already_use ? (secondary !: ${DefaultColors.SECONDARY}) : (primary !: ${DefaultColors.PRIMARY})}")
+//                ),
+//                cornerRadius = 16
+//            ),
+//            paddings = edgeInsets(all = 8),
+//            action = action(
+//                logId = "use_or_not",
+//                typed = actionSetVariable(
+//                    variableName = "already_use",
+//                    value = booleanValue().evaluate(
+//                        value = expression("@{!already_use}"),
+//                    )
+//                )
+//            ),
+//        ).evaluate(
+//            alpha = expression("@{already_use ? 1 : 0.3}")
+//        ),
+        inputField(
+            id = "reg_grp_code",
+            textVariable = "grp",
+            hint = Res.group_code.ru,
+            fontSize = 24,
+        ).evaluate(
+            visibility = expression("@{already_use ? 'visible' : 'gone'}")
+        ),
+        wideButton(
+            text = Res.register.ru,
+            action = action(logId = "lr", typed = actionDownload().evaluate(
+                url = expression("lr/lr/r/username/@{encodeUri(username)}/password/@{encodeUri(password)}/grp/@{encodeUri(grp)}")
+            ))
+        ),
+        text(
+            text = Res.already_have_an_account.ru,
+            width = matchParentSize(),
+            textAlignmentHorizontal = center,
+            height = fixedSize(32),
+            fontSize = 16,
+            action = action(
+                logId = "login",
+                typed = actionSetState(stateId = "0/auth_flow/login")
+            )
+        )
+    )
+)
+
+fun DivScope.restorePassword() = column(
+    variables = listOf(
+        stringVariable(
+            name = "username",
+            value = "",
+        ),
+        stringVariable(
+            name = "password",
+            value = "",
+        ),
+        booleanVariable(
+            name = "already_use",
+            value = false,
+        ),
+        stringVariable(
+            name = "grp",
+            value = ""
+        ),
+        stringVariable(
+            name = "confirm",
+            value = ""
+        ),
+        stringVariable(
+            name = "confirm_error",
+            value = ""
+        )
+    ),
+    width = matchParentSize(),
+    paddings = edgeInsets(all = 24),
+    itemSpacing = 16,
+    items = listOf(
+        text(
+            text = Res.password_restoration.ru,
+            textAlignmentHorizontal = center,
+            width = matchParentSize(),
+            fontSize = 32,
+        ),
+        inputField(
+            id = "reg_username",
+            textVariable = "username",
+            hint = Res.username.ru,
+            fontSize = 24,
+        ),
+        inputField(
+            id = "reg_password",
+            textVariable = "password",
+            hint = Res.new_password.ru,
+            fontSize = 24,
+        ),
+        inputField(
+            id = "reg_password_conf",
+            textVariable = "confirm",
+            hint = Res.confirm_password.ru,
+            fontSize = 24,
+        ),
+        inputField(
+            id = "grp_pwd_field",
+            textVariable = "grp",
+            hint = Res.group_code.ru,
+            fontSize = 24,
+        ),
+        wideButton(
+            text = Res.log_in.ru,
+            actions = listOf(
+                action(
+                    logId = "lr",
+                    typed = actionDownload().evaluate(
+                        url = expression("lr/lr/l/username/@{encodeUri(username)}/password/@{encodeUri(password)}/grp/@{encodeUri(grp)}"),
+                    )
+                ).evaluate(
+                    isEnabled = expression("@{password == confirm}"),
+                ),
+                action(
+                    logId = "lr_err",
+                    url = url("choredebt://notify?msg=${Res.passwords_do_not_match.ru}"),
+                ).evaluate(
+                    isEnabled = expression("@{password != confirm}"),
+                )
+            )
+        ),
+        text(
+            text = Res.dont_have_an_account.ru,
+            width = matchParentSize(),
+            textAlignmentHorizontal = center,
+            height = fixedSize(32),
+            fontSize = 16,
+            action = action(
+                logId = "login",
+                typed = actionSetState(stateId = "0/auth_flow/reg")
+            )
+        ),
+        text(
+            text = Res.already_have_an_account.ru,
+            width = matchParentSize(),
+            textAlignmentHorizontal = center,
+            height = fixedSize(32),
+            fontSize = 16,
+            action = action(
+                logId = "login",
+                typed = actionSetState(stateId = "0/auth_flow/login")
+            )
+        )
+    )
+)
+
+fun DivScope.loginColumn() = column(
+    variables = listOf(
+        stringVariable(
+            name = "username",
+            value = ""
+        ),
+        stringVariable(
+            name = "password",
+            value = ""
+        ),
+        booleanVariable(
+            name = "already_use",
+            value = false
+        ),
+        stringVariable(
+            name = "grp",
+            value = ""
+        ),
+        stringVariable(
+            name = "confirm",
+            value = ""
+        ),
+        stringVariable(
+            name = "username_error",
+            value = "",
+        ),
+        stringVariable(
+            name = "password_error",
+            value = "",
+        )
+    ),
+    width = matchParentSize(),
+    paddings = edgeInsets(all = 24),
+    itemSpacing = 16,
+    items = listOf(
+        text(
+            text = Res.login.ru,
+            textAlignmentHorizontal = center,
+            width = matchParentSize(),
+            fontSize = 32,
+        ),
+        inputField(
+            id = "reg_username",
+            textVariable = "username",
+            hint = Res.username.ru,
+            fontSize = 24,
+        ),
+        inputField(
+            id = "reg_password",
+            textVariable = "password",
+            hint = Res.password.ru,
+            fontSize = 24,
+        ),
+        wideButton(
+            text = Res.log_in.ru,
+            action = action(logId = "lr", typed = actionDownload().evaluate(
+                url = expression("lr/lr/l/username/@{encodeUri(username)}/password/@{encodeUri(password)}/grp/@{encodeUri(grp)}")
+            ))
+        ),
+        text(
+            text = Res.dont_have_an_account.ru,
+            width = matchParentSize(),
+            textAlignmentHorizontal = center,
+            height = fixedSize(32),
+            fontSize = 16,
+            action = action(
+                logId = "login",
+                typed = actionSetState(stateId = "0/auth_flow/reg")
+            )
+        ),
+        text(
+            text = Res.forgot_password.ru,
+            width = matchParentSize(),
+            textAlignmentHorizontal = center,
+            height = fixedSize(32),
+            fontSize = 16,
+            action = action(
+                logId = "login",
+                typed = actionSetState(stateId = "0/auth_flow/restore")
+            )
+        )
+    )
+)

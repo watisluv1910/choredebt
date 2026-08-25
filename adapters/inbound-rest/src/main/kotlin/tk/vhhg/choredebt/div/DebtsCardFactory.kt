@@ -8,12 +8,15 @@ import tk.vhhg.choredebt.div.page.BottomNavBar
 import tk.vhhg.choredebt.div.page.DebtsCard
 import tk.vhhg.choredebt.div.page.HistoryRow
 import tk.vhhg.choredebt.div.page.NavItem
+import tk.vhhg.choredebt.div.page.ProfilePage
 import tk.vhhg.choredebt.div.page.SplitterWidget
 import tk.vhhg.choredebt.div.sse.SseSnapshot
 import tk.vhhg.choredebt.model.DebtOperation
 import tk.vhhg.choredebt.model.GroupId
 import tk.vhhg.choredebt.model.PersonId
+import tk.vhhg.choredebt.service.GetGroupPasswordService
 import tk.vhhg.choredebt.service.GetGroupService
+import tk.vhhg.choredebt.service.GetThemesService
 import tk.vhhg.choredebt.service.debt.GetBalanceService
 import tk.vhhg.choredebt.service.debt.GetHistoryService
 import tools.jackson.databind.json.JsonMapper
@@ -23,6 +26,8 @@ class DebtsCardFactory(
     private val getBalanceService: GetBalanceService,
     private val getGroupService: GetGroupService,
     private val getHistoryService: GetHistoryService,
+    private val getGroupPasswordService: GetGroupPasswordService,
+    private val getThemesService: GetThemesService,
 ) {
 
     fun debtsCard(userId: PersonId): String {
@@ -32,17 +37,10 @@ class DebtsCardFactory(
 
     fun splitterWidget(userId: PersonId): String {
         val members = getGroupService(userId)
-        //return card { SplitterWidget(userId, members) }.json
         return card { SplitterWidget(userId, members) }.json
     }
 
     fun navCard(): String = card {
-//        BottomNavBar(
-//            items = listOf(
-//                NavItem(id = "debts", label = "Debts"),
-//                NavItem(id = "history", label = "History"),
-//            )
-//        )
         BottomNavBar(
             items = listOf(
                 NavItem(id = "profile", label = "divkit-asset://profile.svg"),
@@ -52,7 +50,15 @@ class DebtsCardFactory(
         )
     }.json
 
-    fun snapshot(userId: PersonId): SseSnapshot {
+    fun profileCard(userId: PersonId, username: String): String = card {
+        ProfilePage(
+            username = username,
+            groupPassword = getGroupPasswordService(userId),
+            themes = getThemesService(),
+        )
+    }.json
+
+    fun snapshot(userId: PersonId, username: String): SseSnapshot {
         val members = getGroupService(userId)
         val latest = members.firstOrNull()?.groupId?.let { latestHistory(it) }
         return SseSnapshot(
@@ -60,6 +66,7 @@ class DebtsCardFactory(
                 "debtsCard" to debtsCard(userId),
                 "splitterWidget" to splitterWidget(userId),
                 "nav" to navCard(),
+                "profileCard" to profileCard(userId, username),
             ),
             latestOperationId = latest?.first,
             latestHistoryJson = latest?.second,

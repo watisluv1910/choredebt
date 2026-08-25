@@ -1,6 +1,7 @@
 package tk.vhhg.choredebt.div
 
 import divkit.dsl.*
+import divkit.dsl.core.expression
 import divkit.dsl.scope.DivScope
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
@@ -8,6 +9,7 @@ import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.*
 import org.springframework.web.server.ResponseStatusException
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
+import tk.vhhg.choredebt.div.page.NewRegisterPage
 import tk.vhhg.choredebt.div.sse.SseHub
 import tk.vhhg.choredebt.model.PersonId
 import tk.vhhg.choredebt.port.AuthRepository
@@ -24,18 +26,19 @@ class DivController(
     @GetMapping("/div/auth")
     fun authDiv(
         @RequestHeader("X-App-Version") appVersion: String
-    ): String = card { RegisterPage() }.json
+    ): String = card { NewRegisterPage() }.json
 
     @GetMapping(path = ["/div/sse"], produces = [MediaType.TEXT_EVENT_STREAM_VALUE])
     fun sse(
         @RequestHeader("Authorization") authorization: String?,
         @RequestHeader("X-App-Version") appVersion: String,
     ): ResponseEntity<SseEmitter> {
-        val userId = requireUser(authorization)
+        val (username, userId) = extractUser(authorization)
+            ?: throw ResponseStatusException(HttpStatus.UNAUTHORIZED, "Tokens expired")
         val emitter = SseEmitter(0L)
         sseHub.register(userId, emitter)
         try {
-            sseHub.send(userId, "snapshot", cardsFactory.snapshot(userId).toJson())
+            sseHub.send(userId, "snapshot", cardsFactory.snapshot(userId, username).toJson())
         } catch (e: Exception) {
             sseHub.unregister(userId, emitter)
             emitter.completeWithError(e)
@@ -66,31 +69,50 @@ class DivController(
                 } else {
                     authRepository.login(username, password)
                 }
-                requireNotNull(tokens) {
-                    throw ResponseStatusException(HttpStatus.TOO_EARLY, "tokens null")
-                }
-                val user = authRepository.extractUsernameAndPersonId(tokens.first)
-                requireNotNull(user) {
-                    throw ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "user null")
-                }
                 return divanPatch {
-                    patch(changes = listOf(),
+                    val changes: List<Patch.Change>
+                    val onAppliedActions: List<Action>
+                    if (tokens == null) {
+                        val message = if (cmd["lr"] == "r") {
+                            Res.registration_generic_error.ru
+                        } else {
+                            Res.password_incorrect.ru
+                        }
+                        changes = patchChange(
+                            id = "error_placeholder",
+                            items = listOf(
+                                text(
+                                    text = message,
+                                    fontSize = 16,
+                                    width = matchParentSize(),
+                                    textAlignmentHorizontal = center,
+                                ).evaluate(
+                                    textColor = expression("@{error !: ${DefaultColors.ERROR}}")
+                                )
+                            )
+                        ).asList()
+                        onAppliedActions = emptyList()
+                    } else {
+                        changes = patchChange(
+                            id = "nonexistent",
+                            items = emptyList(),
+                        ).asList()
                         onAppliedActions = listOf(
                             action(
                                 logId = "stokens",
                                 url = url("choredebt://set-tokens?access=${tokens.first}&refresh=${tokens.second}")
                             )
                         )
+                    }
+                    patch(
+                        changes = changes,
+                        onAppliedActions = onAppliedActions,
                     )
-                }.json.also(::println)
+                }.json
             }
             else -> return divanPatch { patch(changes = listOf()) }.json.also(::println)
         }
     }
-
-    private fun requireUser(authorization: String?): PersonId =
-        (extractUser(authorization)
-            ?: throw ResponseStatusException(HttpStatus.UNAUTHORIZED, "Tokens expired")).second
 
     private fun extractUser(authHeader: String?): Pair<String, PersonId>? = authHeader
         ?.split(" ")
