@@ -29,15 +29,32 @@ fun DivScope.NewRegisterPage() = state(
 )
 
 fun DivScope.regColumn() = column(
+    functions = listOf(
+        function(
+            name = "empty",
+            returnType = boolean,
+            body = "@{len(password) == 0 || len(username) == 0 || already_use && len(grp) == 0}",
+            arguments = listOf(
+                functionArgument(
+                    name = "password",
+                    type = string,
+                ),
+                functionArgument(
+                    name = "username",
+                    type = string,
+                ),
+                functionArgument(
+                    name = "already_use",
+                    type = boolean,
+                ),
+                functionArgument(
+                    name = "grp",
+                    type = string,
+                ),
+            )
+        )
+    ),
     variables = listOf(
-        stringVariable(
-            name = "username_error",
-            value = ""
-        ),
-        stringVariable(
-            name = "grp_code_error",
-            value = ""
-        ),
         stringVariable(
             name = "username",
             value = ""
@@ -106,41 +123,25 @@ fun DivScope.regColumn() = column(
                 )
             ),
             paddings = edgeInsets(all = 8),
-            action = action(
-                logId = "use_or_not",
-                typed = actionSetVariable(
-                    variableName = "already_use",
-                    value = booleanValue().evaluate(
-                        value = expression("@{!already_use}"),
+            actions = listOf(
+                action(
+                    logId = "use_or_not",
+                    typed = actionSetVariable(
+                        variableName = "already_use",
+                        value = booleanValue().evaluate(
+                            value = expression("@{!already_use}"),
+                        )
                     )
-                )
+                ),
+                action(
+                    logId = "clear_grp_pwd",
+                    typed = actionSetVariable(
+                        variableName = "grp",
+                        value = stringValue(value = "")
+                    )
+                ),
             ),
         ),
-//        text(
-//            id = "do_already",
-//            text = Res.my_friends_already_use.ru,
-//            textAlignmentHorizontal = center,
-//            width = matchParentSize(),
-//            fontSize = 16,
-//            border = border(
-//                stroke = stroke(width = 2.0).evaluate(
-//                    color = expression("@{already_use ? (secondary !: ${DefaultColors.SECONDARY}) : (primary !: ${DefaultColors.PRIMARY})}")
-//                ),
-//                cornerRadius = 16
-//            ),
-//            paddings = edgeInsets(all = 8),
-//            action = action(
-//                logId = "use_or_not",
-//                typed = actionSetVariable(
-//                    variableName = "already_use",
-//                    value = booleanValue().evaluate(
-//                        value = expression("@{!already_use}"),
-//                    )
-//                )
-//            ),
-//        ).evaluate(
-//            alpha = expression("@{already_use ? 1 : 0.3}")
-//        ),
         inputField(
             id = "reg_grp_code",
             textVariable = "grp",
@@ -151,9 +152,29 @@ fun DivScope.regColumn() = column(
         ),
         wideButton(
             text = Res.register.ru,
-            action = action(logId = "lr", typed = actionDownload().evaluate(
-                url = expression("lr/lr/r/username/@{encodeUri(username)}/password/@{encodeUri(password)}/grp/@{encodeUri(grp)}")
-            ))
+            actions = listOf(
+                action(
+                    logId = "conf",
+                    url = url("choredebt://notify?message=${Res.passwords_do_not_match.ru}")
+                ).evaluate(
+                    isEnabled = expression("@{!empty(password, username, already_use, grp) && password != confirm}")
+                ),
+                action(
+                    logId = "conf2",
+                    url = url("choredebt://notify?message=${Res.fields_can_not_be_empty.ru}")
+                ).evaluate(
+                    isEnabled = expression("@{empty(password, username, already_use, grp)}") // TODO: all other actions must include negation of this one
+                ),
+                action(
+                    logId = "lr",
+                    typed = actionDownload().evaluate(
+                        url = expression("lr/lr/r/username/@{encodeUri(username)}/password/@{encodeUri(password)}/grp/@{encodeUri(grp)}"),
+                    )
+                ).evaluate(
+                    isEnabled = expression("@{!empty(password, username, already_use, grp) && password == confirm}")
+                )
+
+            )
         ),
         text(
             text = Res.already_have_an_account.ru,
@@ -170,6 +191,27 @@ fun DivScope.regColumn() = column(
 )
 
 fun DivScope.restorePassword() = column(
+    functions = listOf(
+        function(
+            name = "empty",
+            body = "@{len(password) == 0 || len(username) == 0 || len(grp) == 0}",
+            returnType = boolean,
+            arguments = listOf(
+                functionArgument(
+                    name = "password",
+                    type = string,
+                ),
+                functionArgument(
+                    name = "username",
+                    type = string,
+                ),
+                functionArgument(
+                    name = "grp",
+                    type = string,
+                ),
+            )
+        )
+    ),
     variables = listOf(
         stringVariable(
             name = "username",
@@ -191,10 +233,6 @@ fun DivScope.restorePassword() = column(
             name = "confirm",
             value = ""
         ),
-        stringVariable(
-            name = "confirm_error",
-            value = ""
-        )
     ),
     width = matchParentSize(),
     paddings = edgeInsets(all = 24),
@@ -237,15 +275,22 @@ fun DivScope.restorePassword() = column(
                     logId = "lr",
                     typed = actionDownload().evaluate(
                         url = expression("lr/lr/l/username/@{encodeUri(username)}/password/@{encodeUri(password)}/grp/@{encodeUri(grp)}"),
+                        // TODO: still does log in instead of restore
                     )
                 ).evaluate(
-                    isEnabled = expression("@{password == confirm}"),
+                    isEnabled = expression("@{!empty(password, username, grp) && password == confirm}"),
+                ),
+                action(
+                    logId = "conf2",
+                    url = url("choredebt://notify?message=${Res.fields_can_not_be_empty.ru}")
+                ).evaluate(
+                    isEnabled = expression("@{empty(password, username, grp)}")
                 ),
                 action(
                     logId = "lr_err",
-                    url = url("choredebt://notify?msg=${Res.passwords_do_not_match.ru}"),
+                    url = url("choredebt://notify?message=${Res.passwords_do_not_match.ru}"),
                 ).evaluate(
-                    isEnabled = expression("@{password != confirm}"),
+                    isEnabled = expression("@{!empty(password, username, grp) && password != confirm}"),
                 )
             )
         ),
@@ -296,14 +341,6 @@ fun DivScope.loginColumn() = column(
             name = "confirm",
             value = ""
         ),
-        stringVariable(
-            name = "username_error",
-            value = "",
-        ),
-        stringVariable(
-            name = "password_error",
-            value = "",
-        )
     ),
     width = matchParentSize(),
     paddings = edgeInsets(all = 24),
@@ -329,9 +366,21 @@ fun DivScope.loginColumn() = column(
         ),
         wideButton(
             text = Res.log_in.ru,
-            action = action(logId = "lr", typed = actionDownload().evaluate(
-                url = expression("lr/lr/l/username/@{encodeUri(username)}/password/@{encodeUri(password)}/grp/@{encodeUri(grp)}")
-            ))
+            actions = listOf(
+                action(
+                    logId = "conf2",
+                    url = url("choredebt://notify?message=${Res.fields_can_not_be_empty.ru}")
+                ).evaluate(
+                    isEnabled = expression("@{len(password) == 0 || len(username) == 0}")
+                ),
+                action(
+                    logId = "lr", typed = actionDownload().evaluate(
+                        url = expression("lr/lr/l/username/@{encodeUri(username)}/password/@{encodeUri(password)}/grp/@{encodeUri(grp)}")
+                    )
+                ).evaluate(
+                    isEnabled = expression("@{len(password) != 0 && len(username) != 0}")
+                )
+            )
         ),
         text(
             text = Res.dont_have_an_account.ru,

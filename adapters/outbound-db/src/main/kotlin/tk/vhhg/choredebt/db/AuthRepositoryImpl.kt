@@ -8,6 +8,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
 import org.springframework.stereotype.Repository
 import tk.vhhg.choredebt.db.entity.PersonEntity
 import tk.vhhg.choredebt.db.entity.RefreshTokenEntity
+import tk.vhhg.choredebt.model.AuthResult
 import tk.vhhg.choredebt.model.PersonId
 import tk.vhhg.choredebt.port.AuthRepository
 import java.security.MessageDigest
@@ -30,10 +31,11 @@ class AuthRepositoryImpl(
     override fun login(
         username: String,
         password: String
-    ): Pair<String, String>? {
-        val person: PersonEntity? = personJpaRepository.findByUsername(username)
-        if (person == null || !bcrypt.matches(password, person.passwordHash)) {
-            return null
+    ): AuthResult {
+        val person: PersonEntity = personJpaRepository.findByUsername(username)
+            ?: return AuthResult.UsernameDoesNotExist
+        if (!bcrypt.matches(password, person.passwordHash)) {
+            return AuthResult.PasswordIncorrect
         }
         val pair = issueTokenPair(person)
         val hash = msgDigest.digest(pair.second.toByteArray()).let {
@@ -45,24 +47,22 @@ class AuthRepositoryImpl(
                 person = person,
             )
         )
-        return pair
+        return AuthResult.Success(pair)
     }
 
     override fun register(
         username: String,
         password: String,
         groupPassword: String?
-    ): Pair<String, String>? {
+    ): AuthResult {
         val person: PersonEntity? = personJpaRepository.findByUsername(username)
-        if (person != null) {
-            return null
-        }
+        if (person != null) return AuthResult.UsernameTaken
 
         val groupId = if (groupPassword == null) {
             groupPasswordJpaRepository.findNextId()
         } else {
             groupPasswordJpaRepository.findByPassword(groupPassword)?.groupId
-        } ?: return null
+        } ?: return AuthResult.GroupCodeIncorrect
 
         val entity = PersonEntity(
             name = username,
@@ -82,7 +82,7 @@ class AuthRepositoryImpl(
                 person = newPerson,
             )
         )
-        return pair
+        return AuthResult.Success(pair)
     }
 
     override fun refresh(refreshToken: String): Pair<String, String>? {

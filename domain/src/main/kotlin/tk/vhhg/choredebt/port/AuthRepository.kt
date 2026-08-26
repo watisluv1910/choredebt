@@ -1,14 +1,15 @@
 package tk.vhhg.choredebt.port
 
+import tk.vhhg.choredebt.model.AuthResult
 import tk.vhhg.choredebt.model.PersonId
 
 interface AuthRepository {
-    fun login(username: String, password: String): Pair<String, String>?
+    fun login(username: String, password: String): AuthResult
     fun register(
         username: String,
         password: String,
         groupPassword: String?
-    ): Pair<String, String>?
+    ): AuthResult
 
     fun refresh(refreshToken: String): Pair<String, String>?
 

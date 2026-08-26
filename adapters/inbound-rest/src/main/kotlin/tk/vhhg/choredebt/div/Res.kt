@@ -1,8 +1,12 @@
 package tk.vhhg.choredebt.div
 
 object Res {
-    val password_incorrect = Translation("Неверный пароль", "Password incorrect")
-    val registration_generic_error = Translation("Имя пользователя занято или введён неверный код", "Username taken or group code incorrect")
+    val fields_can_not_be_empty = Translation("Поля%20не%20могут%20быть%20пустыми", "Fields%20may%20not%20be%20empty")
+    val password_can_not_be_empty = Translation("Пароль%20не%20может%20быть%20пустым", "Password%20may%20not%20be%20empty")
+    val username_taken = Translation("Имя%20пользователя%20занято", "Username%20is%20taken")
+    val username_does_not_exist_auth = Translation("Неверное%20имя%20пользователя", "Incorrect%20username")
+    val group_code_incorrect_auth = Translation("Неверный%20код%20группы", "Incorrect%20group%20code")
+    val password_incorrect = Translation("Неверный%20пароль", "Password%20incorrect")
     val forgot_password = Translation("Забыли пароль? Восстановить", "Forgot password? Restore")
     val passwords_do_not_match = Translation("Пароли%20не%20совпадают", "Passwords%20do%20not%match")
     val new_password = Translation("Новый пароль", "New password")

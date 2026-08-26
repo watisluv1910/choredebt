@@ -14,6 +14,7 @@ import tk.vhhg.choredebt.div.sse.SseHub
 import tk.vhhg.choredebt.model.PersonId
 import tk.vhhg.choredebt.port.AuthRepository
 import tk.vhhg.choredebt.div.page.RegisterPage
+import tk.vhhg.choredebt.model.AuthResult
 import tools.jackson.databind.json.JsonMapper
 
 @RestController
@@ -58,60 +59,52 @@ class DivController(
     ): String {
         println("body $body")
         val cmd = DivCommand(body)
-        println("${cmd.name}")
-        when {
-            cmd.name == "lr" -> {
-                val username = cmd["username"] ?: throw ResponseStatusException(HttpStatus.I_AM_A_TEAPOT, "null username")
-                val password = cmd["password"] ?: throw ResponseStatusException(HttpStatus.I_AM_A_TEAPOT, "null password")
-                val groupPassword = cmd["grp"]?.let { it.ifBlank { null } }
-                val tokens = if (cmd["lr"] == "r") {
-                    authRepository.register(username, password, groupPassword)
-                } else {
-                    authRepository.login(username, password)
-                }
-                return divanPatch {
-                    val changes: List<Patch.Change>
-                    val onAppliedActions: List<Action>
-                    if (tokens == null) {
-                        val message = if (cmd["lr"] == "r") {
-                            Res.registration_generic_error.ru
-                        } else {
-                            Res.password_incorrect.ru
-                        }
-                        changes = patchChange(
-                            id = "error_placeholder",
-                            items = listOf(
-                                text(
-                                    text = message,
-                                    fontSize = 16,
-                                    width = matchParentSize(),
-                                    textAlignmentHorizontal = center,
-                                ).evaluate(
-                                    textColor = expression("@{error !: ${DefaultColors.ERROR}}")
-                                )
-                            )
-                        ).asList()
-                        onAppliedActions = emptyList()
-                    } else {
-                        changes = patchChange(
-                            id = "nonexistent",
-                            items = emptyList(),
-                        ).asList()
-                        onAppliedActions = listOf(
-                            action(
-                                logId = "stokens",
-                                url = url("choredebt://set-tokens?access=${tokens.first}&refresh=${tokens.second}")
-                            )
-                        )
-                    }
-                    patch(
-                        changes = changes,
-                        onAppliedActions = onAppliedActions,
-                    )
-                }.json
-            }
-            else -> return divanPatch { patch(changes = listOf()) }.json.also(::println)
+        if (cmd.name != "lr") {
+            return divanPatch { patch(changes = listOf()) }.json
         }
+        val username = cmd["username"] ?: throw ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "null username"
+        )
+        val password = cmd["password"] ?: throw ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "null password"
+        )
+        val groupPassword = cmd["grp"]?.let { it.ifBlank { null } }
+        val result: AuthResult = if (cmd["lr"] == "r") {
+            authRepository.register(username, password, groupPassword)
+        } else {
+            authRepository.login(username, password)
+        }
+        val errorText = when (result) {
+            AuthResult.GroupCodeIncorrect -> Res.group_code_incorrect_auth.ru
+            AuthResult.PasswordIncorrect -> Res.password_incorrect.ru
+            is AuthResult.Success -> null
+            AuthResult.UsernameDoesNotExist -> Res.username_does_not_exist_auth.ru
+            AuthResult.UsernameTaken -> Res.username_taken.ru
+        }
+        return divanPatch {
+            val changes = patchChange(
+                id = "nonexistent",
+                items = emptyList()
+            ).asList()
+            val onAppliedActions = (result as? AuthResult.Success)?.let {
+                val (a, r) = result.tokens
+                action(
+                    logId = "stokens",
+                    url = url("choredebt://set-tokens?access=$a&refresh=$r")
+                ).asList()
+            } ?: errorText?.let { msg ->
+                action(
+                    logId = "show_error",
+                    url = url("choredebt://notify?message=$msg")
+                ).asList()
+            }
+            patch(
+                changes = changes,
+                onAppliedActions = onAppliedActions,
+            )
+        }.json
     }
 
     private fun extractUser(authHeader: String?): Pair<String, PersonId>? = authHeader
