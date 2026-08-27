@@ -1,6 +1,10 @@
 package tk.vhhg.choredebt.div
 
 object Res {
+    val try_later_or_update = Translation("Попробуйте позже или обновите приложение", "Try later or update the app")
+    val error = Translation("Ошибка", "Error")
+    val retry = Translation("Попробовать снова", "Retry")
+    val no_operations_created_yet = Translation("Ни одной операции не проведено", "No operations created yet")
     val fields_can_not_be_empty = Translation("Поля%20не%20могут%20быть%20пустыми", "Fields%20may%20not%20be%20empty")
     val password_can_not_be_empty = Translation("Пароль%20не%20может%20быть%20пустым", "Password%20may%20not%20be%20empty")
     val username_taken = Translation("Имя%20пользователя%20занято", "Username%20is%20taken")

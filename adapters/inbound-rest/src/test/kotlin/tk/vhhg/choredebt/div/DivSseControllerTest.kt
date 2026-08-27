@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.web.server.ResponseStatusException
 import tk.vhhg.choredebt.div.sse.SseHub
+import tk.vhhg.choredebt.model.AuthResult
 import tk.vhhg.choredebt.model.Balance
 import tk.vhhg.choredebt.model.DebtOperation
 import tk.vhhg.choredebt.model.GroupId
@@ -116,8 +117,8 @@ class DivSseControllerTest {
             assertTrue(card.has("card"), "missing card key in $id")
             assertTrue(card.has("templates"), "missing templates key in $id")
         }
-        assertTrue(json.get("latestOperationId").isNull)
-        assertTrue(json.get("latestHistoryJson").isNull)
+        assertEquals(json.get("latestOperationId").longValue(), -1L)
+        assertFalse(json.get("latestHistoryJson").isNull)
     }
 
     @Test
@@ -160,8 +161,8 @@ class DivSseControllerTest {
         assertTrue(nav.contains("choredebt://nav?tab=history"), nav)
         val profile = cards.get("profileCard").asString()
         assertTrue(profile.contains("choredebt://drop-tokens"), profile)
-        assertTrue(json.get("latestOperationId").isNull)
-        assertTrue(json.get("latestHistoryJson").isNull)
+        assertEquals(json.get("latestOperationId").longValue(), -1L)
+        assertFalse(json.get("latestHistoryJson").isNull)
     }
 
     @Test
@@ -247,8 +248,8 @@ private class FakeSseDebtRepository(
 }
 
 private class FakeSseAuthRepository(private val user: Pair<String, PersonId>?) : AuthRepository {
-    override fun login(username: String, password: String): Pair<String, String>? = null
-    override fun register(username: String, password: String, groupPassword: String?): Pair<String, String>? = null
+    override fun login(username: String, password: String): AuthResult = error("")
+    override fun register(username: String, password: String, groupPassword: String?): AuthResult = error("")
     override fun refresh(refreshToken: String): Pair<String, String>? = null
     override fun extractUsernameAndPersonId(token: String): Pair<String, PersonId>? = user
 }

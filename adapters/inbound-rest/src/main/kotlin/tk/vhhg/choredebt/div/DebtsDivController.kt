@@ -39,6 +39,12 @@ class DebtsDivController(
         val userId = requireUser(authorization)
         val clampedLimit = (limit ?: 20L).coerceIn(1L, 100L).toInt()
         val page = getHistoryService(userId, cursor, clampedLimit)
+        if (cursor == null && page.items.isEmpty()) {
+            return HistoryPageDTO(
+                items = listOf(cardsFactory.noHistoryRow()),
+                nextCursor = page.nextCursor,
+            )
+        }
         return HistoryPageDTO(
             items = page.items.map { op -> cardsFactory.historyRow(op) },
             nextCursor = page.nextCursor,

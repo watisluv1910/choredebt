@@ -7,6 +7,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
+import tk.vhhg.choredebt.model.AuthResult
 import tk.vhhg.choredebt.model.Balance
 import tk.vhhg.choredebt.model.DebtOperation
 import tk.vhhg.choredebt.model.GroupId
@@ -185,7 +186,7 @@ class DivLiveUpdateListenerTest {
         val meEvents = h.hub.sent.filter { it.first == me.id }
         assertEquals(1, meEvents.size)
         assertEquals("debts.update", meEvents[0].second)
-        assertDebtsUpdate(meEvents[0].third, expectedLatestId = null)
+        assertDebtsUpdate(meEvents[0].third, expectedLatestId = -1)
     }
 }
 
@@ -273,8 +274,8 @@ private class LiveUpdateDebtRepository(
 }
 
 private class LiveUpdateAuthRepository(private val user: Pair<String, PersonId>?) : AuthRepository {
-    override fun login(username: String, password: String): Pair<String, String>? = null
-    override fun register(username: String, password: String, groupPassword: String?): Pair<String, String>? = null
+    override fun login(username: String, password: String): AuthResult = error("")
+    override fun register(username: String, password: String, groupPassword: String?): AuthResult = error("")
     override fun refresh(refreshToken: String): Pair<String, String>? = null
     override fun extractUsernameAndPersonId(token: String): Pair<String, PersonId>? = user
 }

@@ -8,6 +8,7 @@ import tk.vhhg.choredebt.div.page.BottomNavBar
 import tk.vhhg.choredebt.div.page.DebtsCard
 import tk.vhhg.choredebt.div.page.HistoryRow
 import tk.vhhg.choredebt.div.page.NavItem
+import tk.vhhg.choredebt.div.page.NoHistoryRow
 import tk.vhhg.choredebt.div.page.ProfilePage
 import tk.vhhg.choredebt.div.page.SplitterWidget
 import tk.vhhg.choredebt.div.sse.SseSnapshot
@@ -74,10 +75,15 @@ class DebtsCardFactory(
     }
 
     fun historyRow(op: DebtOperation): String = historyCard(op).json
+    fun noHistoryRow(): String = noHistoryCard().json
 
     fun latestHistory(groupId: GroupId): Pair<Long, String>? {
-        val op = getHistoryService(groupId, cursor = null, limit = 1).items.firstOrNull() ?: return null
-        return op.id to historyRow(op)
+        val op = getHistoryService(groupId, cursor = null, limit = 1).items.firstOrNull()
+        return if (op == null) {
+            -1L to noHistoryRow()
+        } else {
+            op.id to historyRow(op)
+        }
     }
 
     private val Any.json get() = JsonMapper.builder().build().writeValueAsString(this)
@@ -88,5 +94,9 @@ class DebtsCardFactory(
 
     private fun historyCard(op: DebtOperation) = divan {
         data(logId = "historyRow", div = HistoryRow(op))
+    }
+
+    private fun noHistoryCard() = divan {
+        data(logId = "historyRow", div = NoHistoryRow())
     }
 }

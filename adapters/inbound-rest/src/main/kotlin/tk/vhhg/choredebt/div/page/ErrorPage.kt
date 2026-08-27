@@ -1,0 +1,36 @@
+package tk.vhhg.choredebt.div.page
+
+import divkit.dsl.*
+import divkit.dsl.scope.DivScope
+import tk.vhhg.choredebt.div.Res
+import tk.vhhg.choredebt.div.template.wideButton
+
+fun DivScope.ErrorPage() = column(
+    itemSpacing = 16,
+    height = matchParentSize(),
+    contentAlignmentHorizontal = center,
+    contentAlignmentVertical = center,
+    items = listOf(
+        text(
+            text = Res.error.ru,
+            fontSize = 36,
+            fontWeight = bold,
+            textAlignmentHorizontal = center,
+        ),
+        text(
+            text = Res.try_later_or_update.ru,
+            fontSize = 18,
+            textAlignmentHorizontal = center,
+        ),
+        wideButton(
+            text = Res.retry.ru,
+            action = action(
+                logId = "retry_on_error",
+                url = url("choredebt://retry")
+            )
+        ) + textProps(
+            width = wrapContentSize(),
+            paddings = edgeInsets(all = 16)
+        )
+    )
+)
