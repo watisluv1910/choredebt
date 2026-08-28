@@ -250,6 +250,8 @@ private class FakeSseDebtRepository(
 private class FakeSseAuthRepository(private val user: Pair<String, PersonId>?) : AuthRepository {
     override fun login(username: String, password: String): AuthResult = error("")
     override fun register(username: String, password: String, groupPassword: String?): AuthResult = error("")
+    override fun restorePassword(username: String, newPassword: String, groupPassword: String): AuthResult =
+        error("")
     override fun refresh(refreshToken: String): Pair<String, String>? = null
     override fun extractUsernameAndPersonId(token: String): Pair<String, PersonId>? = user
 }

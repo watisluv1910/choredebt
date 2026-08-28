@@ -188,14 +188,86 @@ class DivLiveUpdateListenerTest {
         assertEquals("debts.update", meEvents[0].second)
         assertDebtsUpdate(meEvents[0].third, expectedLatestId = -1)
     }
+
+    @Test
+    fun profileUpdateOnRestoreOmitsSplitter() {
+        val h = harness()
+        h.personRepo.groupPassword = "ROTATED"
+        h.hub.register(me.id, SseEmitter(0L))
+        h.hub.register(alice.id, SseEmitter(0L))
+
+        h.listener.onGroupCodeChanged(GroupId(1), refreshSplitter = false)
+
+        val events = h.hub.sent.filter { it.second == "profile.update" }
+        assertEquals(3, events.size)
+        for ((personId, _, json) in events) {
+            val node = cardJson(json)
+            assertTrue(node.has("profileCard"), "missing profileCard for $personId: $json")
+            assertFalse(node.has("splitterWidget"), "splitterWidget must not be in profile.update: $json")
+            val profile = cardJson(node.get("profileCard").asString()).toString()
+            assertTrue(profile.contains("ROTATED"), profile)
+            val username = h.personRepo.people.first { it.id == personId }.username
+            assertTrue(profile.contains(username), "profile for $personId missing username $username")
+        }
+    }
+
+    @Test
+    fun profileUpdateOnJoinIncludesSplitterWithNewMember() {
+        val charlie = Person(PersonId(4), "Charlie", GroupId(1), dative = "charlie", username = "charlie")
+        val h = harness()
+        h.personRepo.people = members + charlie
+        h.personRepo.groupPassword = "NEW01"
+        h.hub.register(me.id, SseEmitter(0L))
+
+        h.listener.onGroupCodeChanged(GroupId(1), refreshSplitter = true)
+
+        val events = h.hub.sent.filter { it.first == me.id && it.second == "profile.update" }
+        assertEquals(1, events.size)
+        val node = cardJson(events[0].third)
+        assertTrue(node.has("profileCard"))
+        assertTrue(node.has("splitterWidget"))
+        val splitter = cardJson(node.get("splitterWidget").asString()).toString()
+        assertTrue(splitter.contains("Charlie"), splitter)
+        assertTrue(splitter.contains("Alice"), splitter)
+    }
+
+    @Test
+    fun profileUpdateSkipsMembersWithoutEmitter() {
+        val h = harness()
+        h.personRepo.groupPassword = "CODE1"
+        h.hub.register(me.id, SseEmitter(0L))
+
+        h.listener.onGroupCodeChanged(GroupId(1), refreshSplitter = false)
+
+        assertEquals(3, h.hub.sent.count { it.second == "profile.update" })
+        assertEquals(1, h.hub.size(me.id))
+        assertEquals(0, h.hub.size(alice.id))
+        assertEquals(0, h.hub.size(bob.id))
+    }
+
+    @Test
+    fun profileUpdateUsesSameGroupCodeForAllMembers() {
+        val h = harness()
+        h.personRepo.groupPassword = "SHARED"
+        h.hub.register(me.id, SseEmitter(0L))
+        h.hub.register(alice.id, SseEmitter(0L))
+
+        h.listener.onGroupCodeChanged(GroupId(1), refreshSplitter = false)
+
+        val codes = h.hub.sent
+            .filter { it.second == "profile.update" }
+            .map { cardJson(it.third).get("profileCard").asString() }
+        assertTrue(codes.all { it.contains("SHARED") })
+    }
 }
 
 private class LiveUpdatePersonRepository : PersonRepository {
     var people: List<Person> = emptyList()
+    var groupPassword: String? = null
     override fun getPeopleInGroup(groupId: GroupId): List<Person> = people.filter { it.groupId == groupId }
     override fun get(personId: PersonId): Person? = people.firstOrNull { it.id == personId }
     override fun add(person: Person, passwordHash: String): PersonId = person.id
-    override fun getGroupPassword(personId: PersonId): String? = null
+    override fun getGroupPassword(personId: PersonId): String? = groupPassword
 }
 
 private class LiveUpdateDebtRepository(
@@ -276,6 +348,8 @@ private class LiveUpdateDebtRepository(
 private class LiveUpdateAuthRepository(private val user: Pair<String, PersonId>?) : AuthRepository {
     override fun login(username: String, password: String): AuthResult = error("")
     override fun register(username: String, password: String, groupPassword: String?): AuthResult = error("")
+    override fun restorePassword(username: String, newPassword: String, groupPassword: String): AuthResult =
+        error("")
     override fun refresh(refreshToken: String): Pair<String, String>? = null
     override fun extractUsernameAndPersonId(token: String): Pair<String, PersonId>? = user
 }

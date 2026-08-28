@@ -42,6 +42,23 @@ class AuthController(
             "Invalid username or password"
         )
     }
+
+    @PostMapping("/restore")
+    fun restore(@RequestBody request: RestoreRequest): AuthResponse {
+        val result = authRepo.restorePassword(
+            request.username,
+            request.password,
+            request.groupPassword,
+        )
+        (result as? AuthResult.Success)?.tokens?.let {
+            return AuthResponse(it.first, it.second)
+        }
+        throw ResponseStatusException(
+            HttpStatus.UNAUTHORIZED,
+            "Restore failed",
+        )
+    }
+
     @PostMapping("/refresh")
     fun refresh(@RequestBody request: RefreshRequest): AuthResponse {
         val tokens: Pair<String, String>? = authRepo.refresh(request.refreshToken)

@@ -2,15 +2,17 @@ package tk.vhhg.choredebt.db
 
 import com.auth0.jwt.JWT
 import com.auth0.jwt.algorithms.Algorithm
-import org.postgresql.translation.messages_bg
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
 import org.springframework.stereotype.Repository
+import org.springframework.transaction.annotation.Transactional
 import tk.vhhg.choredebt.db.entity.PersonEntity
 import tk.vhhg.choredebt.db.entity.RefreshTokenEntity
 import tk.vhhg.choredebt.model.AuthResult
+import tk.vhhg.choredebt.model.GroupId
 import tk.vhhg.choredebt.model.PersonId
 import tk.vhhg.choredebt.port.AuthRepository
+import tk.vhhg.choredebt.port.GroupPasswordRepository
+import tk.vhhg.choredebt.service.RotateGroupCodeService
 import java.security.MessageDigest
 import java.time.Instant
 import java.util.Base64
@@ -19,14 +21,15 @@ import java.util.Base64
 class AuthRepositoryImpl(
     private val personJpaRepository: PersonJpaRepository,
     private val refreshTokenJpaRepository: RefreshTokenJpaRepository,
+    private val groupPasswordRepository: GroupPasswordRepository,
     private val groupPasswordJpaRepository: GroupPasswordJpaRepository,
-    private val authProperties: AuthProperties
-): AuthRepository {
+    private val rotateGroupCodeService: RotateGroupCodeService,
+    private val authProperties: AuthProperties,
+) : AuthRepository {
 
     private val bcrypt: Argon2PasswordEncoder get() = Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8()
 
     private val msgDigest = MessageDigest.getInstance("SHA-256")
-
 
     override fun login(
         username: String,
@@ -38,18 +41,11 @@ class AuthRepositoryImpl(
             return AuthResult.PasswordIncorrect
         }
         val pair = issueTokenPair(person)
-        val hash = msgDigest.digest(pair.second.toByteArray()).let {
-            Base64.getEncoder().encodeToString(it)
-        }
-        refreshTokenJpaRepository.save(
-            RefreshTokenEntity(
-                tokenHash = hash,
-                person = person,
-            )
-        )
+        persistRefreshToken(person, pair.second)
         return AuthResult.Success(pair)
     }
 
+    @Transactional
     override fun register(
         username: String,
         password: String,
@@ -58,10 +54,11 @@ class AuthRepositoryImpl(
         val person: PersonEntity? = personJpaRepository.findByUsername(username)
         if (person != null) return AuthResult.UsernameTaken
 
+        val joiningExistingGroup = groupPassword != null
         val groupId = if (groupPassword == null) {
             groupPasswordJpaRepository.findNextId()
         } else {
-            groupPasswordJpaRepository.findByPassword(groupPassword)?.groupId
+            groupPasswordRepository.findByPassword(groupPassword)?.value
         } ?: return AuthResult.GroupCodeIncorrect
 
         val entity = PersonEntity(
@@ -72,16 +69,41 @@ class AuthRepositoryImpl(
             groupId = groupId,
         )
         val newPerson = personJpaRepository.save(entity)
-        val pair = issueTokenPair(newPerson)
-        val hash = msgDigest.digest(pair.second.toByteArray()).let {
-            Base64.getEncoder().encodeToString(it)
+        if (joiningExistingGroup) {
+            rotateGroupCodeService(GroupId(groupId), refreshSplitter = true)
         }
-        refreshTokenJpaRepository.save(
-            RefreshTokenEntity(
-                tokenHash = hash,
-                person = newPerson,
+        val pair = issueTokenPair(newPerson)
+        persistRefreshToken(newPerson, pair.second)
+        return AuthResult.Success(pair)
+    }
+
+    @Transactional
+    override fun restorePassword(
+        username: String,
+        newPassword: String,
+        groupPassword: String,
+    ): AuthResult {
+        val groupId = groupPasswordRepository.findByPassword(groupPassword)
+            ?: return AuthResult.GroupCodeIncorrect
+        val person = personJpaRepository.findByUsername(username)
+            ?: return AuthResult.UsernameDoesNotExist
+        if (person.groupId != groupId.value) {
+            return AuthResult.GroupCodeIncorrect
+        }
+        val updated = personJpaRepository.save(
+            PersonEntity(
+                id = person.id,
+                name = person.name,
+                dative = person.dative,
+                username = person.username,
+                passwordHash = bcrypt.encode(newPassword)!!,
+                groupId = person.groupId,
+                gender = person.gender,
             )
         )
+        rotateGroupCodeService(groupId, refreshSplitter = false)
+        val pair = issueTokenPair(updated)
+        persistRefreshToken(updated, pair.second)
         return AuthResult.Success(pair)
     }
 
@@ -98,7 +120,12 @@ class AuthRepositoryImpl(
         }
         refreshTokenJpaRepository.deleteByTokenHash(tokenHash)
         val pair = issueTokenPair(person)
-        val hash = msgDigest.digest(pair.second.toByteArray()).let {
+        persistRefreshToken(person, pair.second)
+        return pair
+    }
+
+    private fun persistRefreshToken(person: PersonEntity, refreshToken: String) {
+        val hash = msgDigest.digest(refreshToken.toByteArray()).let {
             Base64.getEncoder().encodeToString(it)
         }
         refreshTokenJpaRepository.save(
@@ -107,7 +134,6 @@ class AuthRepositoryImpl(
                 person = person,
             )
         )
-        return pair
     }
 
     private fun issueTokenPair(person: PersonEntity): Pair<String, String> {

@@ -22,7 +22,7 @@ import kotlin.test.fail
 @EntityScan
 @EnableJpaRepositories
 @TestPropertySource(properties = ["spring.flyway.enabled=false"])
-@Import(DebtRepositoryImpl::class, PersonRepositoryImpl::class)
+@Import(DebtRepositoryImpl::class, GroupPasswordRepositoryImpl::class, PersonRepositoryImpl::class)
 class RepoTests(
     @Autowired val debtRepo: DebtRepository,
     @Autowired val personRepo: PersonRepository,

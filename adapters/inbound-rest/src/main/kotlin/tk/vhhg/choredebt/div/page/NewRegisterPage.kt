@@ -274,8 +274,7 @@ fun DivScope.restorePassword() = column(
                 action(
                     logId = "lr",
                     typed = actionDownload().evaluate(
-                        url = expression("lr/lr/l/username/@{encodeUri(username)}/password/@{encodeUri(password)}/grp/@{encodeUri(grp)}"),
-                        // TODO: still does log in instead of restore
+                        url = expression("lr/lr/s/username/@{encodeUri(username)}/password/@{encodeUri(password)}/grp/@{encodeUri(grp)}"),
                     )
                 ).evaluate(
                     isEnabled = expression("@{!empty(password, username, grp) && password == confirm}"),

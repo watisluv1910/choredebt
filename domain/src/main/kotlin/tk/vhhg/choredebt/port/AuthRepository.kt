@@ -11,6 +11,8 @@ interface AuthRepository {
         groupPassword: String?
     ): AuthResult
 
+    fun restorePassword(username: String, newPassword: String, groupPassword: String): AuthResult
+
     fun refresh(refreshToken: String): Pair<String, String>?
 
     fun extractUsernameAndPersonId(token: String): Pair<String, PersonId>?

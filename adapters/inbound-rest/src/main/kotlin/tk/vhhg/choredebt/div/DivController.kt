@@ -1,7 +1,6 @@
 package tk.vhhg.choredebt.div
 
 import divkit.dsl.*
-import divkit.dsl.core.expression
 import divkit.dsl.scope.DivScope
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
@@ -13,7 +12,6 @@ import tk.vhhg.choredebt.div.page.NewRegisterPage
 import tk.vhhg.choredebt.div.sse.SseHub
 import tk.vhhg.choredebt.model.PersonId
 import tk.vhhg.choredebt.port.AuthRepository
-import tk.vhhg.choredebt.div.page.RegisterPage
 import tk.vhhg.choredebt.model.AuthResult
 import tools.jackson.databind.json.JsonMapper
 
@@ -71,10 +69,14 @@ class DivController(
             "null password"
         )
         val groupPassword = cmd["grp"]?.let { it.ifBlank { null } }
-        val result: AuthResult = if (cmd["lr"] == "r") {
-            authRepository.register(username, password, groupPassword)
-        } else {
-            authRepository.login(username, password)
+        val result: AuthResult = when (cmd["lr"]) {
+            "r" -> authRepository.register(username, password, groupPassword)
+            "s" -> {
+                val grp = groupPassword
+                    ?: throw ResponseStatusException(HttpStatus.BAD_REQUEST, "null grp")
+                authRepository.restorePassword(username, password, grp)
+            }
+            else -> authRepository.login(username, password)
         }
         val errorText = when (result) {
             AuthResult.GroupCodeIncorrect -> Res.group_code_incorrect_auth.ru

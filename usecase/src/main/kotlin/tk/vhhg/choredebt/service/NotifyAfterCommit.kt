@@ -3,6 +3,7 @@ package tk.vhhg.choredebt.service
 import org.springframework.transaction.support.TransactionSynchronization
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import tk.vhhg.choredebt.model.GroupId
+import tk.vhhg.choredebt.port.GroupCodeChangedPort
 import tk.vhhg.choredebt.port.GroupDebtsChangedPort
 
 /**
@@ -20,5 +21,21 @@ internal fun notifyGroupDebtsChanged(port: GroupDebtsChangedPort, groupId: Group
         })
     } else {
         port.onGroupDebtsChanged(groupId)
+    }
+}
+
+internal fun notifyGroupCodeChanged(
+    port: GroupCodeChangedPort,
+    groupId: GroupId,
+    refreshSplitter: Boolean,
+) {
+    if (TransactionSynchronizationManager.isSynchronizationActive()) {
+        TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
+            override fun afterCommit() {
+                port.onGroupCodeChanged(groupId, refreshSplitter)
+            }
+        })
+    } else {
+        port.onGroupCodeChanged(groupId, refreshSplitter)
     }
 }
