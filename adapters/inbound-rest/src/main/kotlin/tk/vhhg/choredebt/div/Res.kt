@@ -20,6 +20,7 @@ object Res {
     val split = Translation("Разделить", "Split")
     val each = Translation("С каждого", "Each")
     val no_debts = Translation("Долгов нет", "There are no debts")
+    val copied_to_clipboard = Translation("Скопировано%20в%20буфер%20обмена", "Copied%20to%20clipboard")
     val submit = Translation("Готово", "Submit")
     val logout = Translation("Выйти", "Log out")
     val theme = Translation("Темы", "Themes")

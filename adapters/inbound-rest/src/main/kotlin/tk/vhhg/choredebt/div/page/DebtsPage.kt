@@ -110,6 +110,7 @@ internal fun DivScope.DebtsCard(
         paddings = edgeInsets(all = 16),
         items = buildList {
             shown.forEach { row ->
+                val amountStr = (row.amount / 100.0).toString()
                 add(wideButton(
                     text = row.text,
                     actions = listOf(
@@ -117,22 +118,23 @@ internal fun DivScope.DebtsCard(
                             logId = "move_amount",
                             typed = actionSetVariable(
                                 variableName = "money",
-                                value = stringValue(
-                                    value = (row.amount/100.0).toString()
-                                )
+                                value = stringValue(value = amountStr)
                             )
                         ),
-                        action(logId = "clipb", typed = actionCopyToClipboard(
-                            content = contentText(value = (row.amount/100.0).toString())
-                        ))
+                        copyAmountAction(amountStr),
+                        copiedToastAction(),
                     )
                 ))
             }
             hidden.forEach { row ->
+                val amountStr = (row.amount / 100.0).toString()
                 add(
                     wideButton(
                         text = row.text,
-                        actions = emptyList()
+                        actions = listOf(
+                            copyAmountAction(amountStr),
+                            copiedToastAction(),
+                        )
                     ) + textProps(
                         alpha = 0.5
                     )
@@ -400,3 +402,15 @@ private fun DivScope.splitSubmitAction(command: String, members: List<Person>): 
         ),
     )
 }
+
+private fun DivScope.copyAmountAction(amountStr: String): Action = action(
+    logId = "clipb",
+    typed = actionCopyToClipboard(
+        content = contentText(value = amountStr)
+    )
+)
+
+private fun DivScope.copiedToastAction(): Action = action(
+    logId = "copied_toast",
+    url = url("choredebt://notify?message=${Res.copied_to_clipboard.ru}"),
+)

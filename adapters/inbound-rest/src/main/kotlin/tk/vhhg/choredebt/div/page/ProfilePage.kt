@@ -68,17 +68,34 @@ internal fun DivScope.ProfilePage(
                 border = border(cornerRadius = 16),
                 items = listOf(
                     text(text = Res.group_code_on_profile.ru, fontSize = 16),
-                    text(
-                        text = groupPassword,
+                    container(
                         width = matchParentSize(),
                         paddings = edgeInsets(all = 8),
-                        fontSize = 32,
                         border = border(
                             cornerRadius = 16,
                             stroke = stroke(width = 2.0).evaluate(
                                 color = expression("@{primary !: $PRIMARY}")
                             )
-                        )
+                        ),
+                        items = listOf(
+                            text(
+                                text = groupPassword,
+                                width = matchParentSize(),
+                                fontSize = 32,
+                            )
+                        ),
+                        actions = listOf(
+                            action(
+                                logId = "copy_group_code",
+                                typed = actionCopyToClipboard(
+                                    content = contentText(value = groupPassword)
+                                )
+                            ),
+                            action(
+                                logId = "copied_toast",
+                                url = url("choredebt://notify?message=${Res.copied_to_clipboard.ru}"),
+                            ),
+                        ),
                     )
                 )
             ),
