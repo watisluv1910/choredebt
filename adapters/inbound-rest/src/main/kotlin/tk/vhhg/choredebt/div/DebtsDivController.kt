@@ -35,11 +35,13 @@ class DebtsDivController(
     fun history(
         @RequestHeader("Authorization") authorization: String?,
         @RequestHeader("X-App-Version") appVersion: String,
+        @RequestHeader(value = "X-Timezone", required = false) timezone: String? = null,
         @RequestParam(required = false) cursor: Long?,
         @RequestParam(required = false) limit: Long?,
         @RequestParam(required = false, defaultValue = "false") reverse: Boolean,
     ): HistoryPageDTO {
         val userId = requireUser(authorization)
+        val zone = parseTimezoneHeader(timezone)
         val clampedLimit = (limit ?: 20L).coerceIn(1L, 100L).toInt()
         val page = getHistoryPageService(userId, cursor, clampedLimit)
         if (cursor == null && page.items.isEmpty()) {
@@ -54,7 +56,7 @@ class DebtsDivController(
                 nextCursor = null,
             )
         return HistoryPageDTO(
-            items = cardsFactory.buildHistoryListItems(page, groupId, cursor, reverse),
+            items = cardsFactory.buildHistoryListItems(page, groupId, cursor, reverse, zone),
             nextCursor = page.nextCursor,
         )
     }

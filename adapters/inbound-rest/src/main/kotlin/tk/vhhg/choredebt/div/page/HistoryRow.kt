@@ -5,14 +5,21 @@ import divkit.dsl.core.expression
 import divkit.dsl.scope.DivScope
 import tk.vhhg.choredebt.div.DefaultColors.SECONDARY
 import tk.vhhg.choredebt.model.HistoryTransaction
+import java.time.ZoneOffset
 
 /**
  * One history list row for a single [HistoryTransaction].
  *
  * Layout (top → bottom): centered reason, 2px black separator, left-aligned operation lines
  * (`должен` / `вернул`), left-aligned shared timestamp. No cancellation UI.
+ *
+ * [withExplicitOffset] adds a GMT±N suffix (used for the SSE/disk-cached latest row).
  */
-internal fun DivScope.HistoryRow(tx: HistoryTransaction): Div = container(
+internal fun DivScope.HistoryRow(
+    tx: HistoryTransaction,
+    zone: ZoneOffset = ZoneOffset.UTC,
+    withExplicitOffset: Boolean = false,
+): Div = container(
     id = "historyRow_${tx.transactionId}",
     orientation = vertical,
     width = matchParentSize(),
@@ -55,7 +62,11 @@ internal fun DivScope.HistoryRow(tx: HistoryTransaction): Div = container(
         }
         add(
             text(
-                text = formatHistoryTimestamp(tx.createdAt),
+                text = if (withExplicitOffset) {
+                    formatCachedHistoryTimestamp(tx.createdAt, zone)
+                } else {
+                    formatHistoryTimestamp(tx.createdAt, zone)
+                },
                 fontSize = 20,
                 textColor = color("#FF888888"),
                 width = matchParentSize(),

@@ -7,6 +7,7 @@ import kotlin.test.assertTrue
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
 import tk.vhhg.choredebt.model.PersonId
 import java.io.IOException
+import java.time.ZoneOffset
 
 class SseHubTest {
 
@@ -25,6 +26,20 @@ class SseHubTest {
         assertTrue(b.chunks.any { it.contains("snapshot") || it.contains("""{"ok":true}""") }, b.chunks.toString())
         assertTrue(a.chunks.joinToString().contains("""{"ok":true}"""), a.chunks.toString())
         assertTrue(b.chunks.joinToString().contains("""{"ok":true}"""), b.chunks.toString())
+    }
+
+    @Test
+    fun sendPerEmitterBuildsPayloadWithThatZone() {
+        val hub = SseHub()
+        val plus3 = RecordingSseEmitter()
+        val minus5 = RecordingSseEmitter()
+        hub.register(person, plus3, ZoneOffset.ofHours(3))
+        hub.register(person, minus5, ZoneOffset.ofHours(-5))
+        hub.send(person, "debts.update") { zone ->
+            """{"zone":"${zone.id}"}"""
+        }
+        assertTrue(plus3.chunks.joinToString().contains("""{"zone":"+03:00"}"""), plus3.chunks.toString())
+        assertTrue(minus5.chunks.joinToString().contains("""{"zone":"-05:00"}"""), minus5.chunks.toString())
     }
 
     @Test

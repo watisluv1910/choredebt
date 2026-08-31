@@ -1,10 +1,13 @@
 package tk.vhhg.choredebt.div
 
 import tk.vhhg.choredebt.div.page.HistoryListEntry
+import tk.vhhg.choredebt.div.page.formatCachedHistoryTimestamp
+import tk.vhhg.choredebt.div.page.formatGmtOffsetLabel
 import tk.vhhg.choredebt.div.page.formatHistoryDateMarker
 import tk.vhhg.choredebt.div.page.formatHistoryTimestamp
 import tk.vhhg.choredebt.div.page.formatOperation
 import tk.vhhg.choredebt.div.page.interleaveHistoryDateMarkers
+import tk.vhhg.choredebt.div.page.localDate
 import tk.vhhg.choredebt.model.DebtOperation
 import tk.vhhg.choredebt.model.Gender
 import tk.vhhg.choredebt.model.GroupId
@@ -14,6 +17,7 @@ import tk.vhhg.choredebt.model.Person
 import tk.vhhg.choredebt.model.PersonId
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneOffset
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -76,15 +80,64 @@ class HistoryFormattingTest {
     )
 
     @Test
-    fun timestampIsDdMmYyyyHhMmUtc() {
+    fun timestampIsDdMmYyyyHhMmInZone() {
         assertEquals(
             "01.05.2024 14:30",
             formatHistoryTimestamp(Instant.parse("2024-05-01T14:30:00Z")),
         )
         assertEquals(
+            "01.05.2024 17:30",
+            formatHistoryTimestamp(Instant.parse("2024-05-01T14:30:00Z"), ZoneOffset.ofHours(3)),
+        )
+        assertEquals(
             "05.05.2024 14:30",
             formatHistoryTimestamp(Instant.parse("2024-05-05T14:30:00Z")),
         )
+    }
+
+    @Test
+    fun cachedTimestampAppendsGmtOffset() {
+        assertEquals(
+            "01.05.2024 17:30 GMT+3",
+            formatCachedHistoryTimestamp(
+                Instant.parse("2024-05-01T14:30:00Z"),
+                ZoneOffset.ofHours(3),
+            ),
+        )
+        assertEquals(
+            "01.05.2024 14:30 GMT+0",
+            formatCachedHistoryTimestamp(Instant.parse("2024-05-01T14:30:00Z")),
+        )
+        assertEquals(
+            "01.05.2024 09:00 GMT-5:30",
+            formatCachedHistoryTimestamp(
+                Instant.parse("2024-05-01T14:30:00Z"),
+                ZoneOffset.ofHoursMinutes(-5, -30),
+            ),
+        )
+    }
+
+    @Test
+    fun gmtOffsetLabelOmitsZeroMinutes() {
+        assertEquals("GMT+0", formatGmtOffsetLabel(ZoneOffset.UTC))
+        assertEquals("GMT+3", formatGmtOffsetLabel(ZoneOffset.ofHours(3)))
+        assertEquals("GMT-5:30", formatGmtOffsetLabel(ZoneOffset.ofHoursMinutes(-5, -30)))
+    }
+
+    @Test
+    fun localDateUsesZone() {
+        val instant = Instant.parse("2024-05-01T22:00:00Z")
+        assertEquals(LocalDate.of(2024, 5, 1), localDate(instant, ZoneOffset.UTC))
+        assertEquals(LocalDate.of(2024, 5, 2), localDate(instant, ZoneOffset.ofHours(3)))
+    }
+
+    @Test
+    fun parseTimezoneHeaderFallsBackToUtc() {
+        assertEquals(ZoneOffset.UTC, parseTimezoneHeader(null))
+        assertEquals(ZoneOffset.UTC, parseTimezoneHeader(""))
+        assertEquals(ZoneOffset.UTC, parseTimezoneHeader("not-a-zone"))
+        assertEquals(ZoneOffset.ofHours(3), parseTimezoneHeader("+03:00"))
+        assertEquals(ZoneOffset.of("Z"), parseTimezoneHeader("Z"))
     }
 
     @Test
@@ -139,6 +192,28 @@ class HistoryFormattingTest {
                 HistoryListEntry.Transaction(tx(2, day1)),
                 HistoryListEntry.DateMarker(LocalDate.of(2024, 5, 1)),
                 HistoryListEntry.Transaction(tx(1, day2)),
+            ),
+            entries,
+        )
+    }
+
+    @Test
+    fun interleaveUsesZoneForDayBoundaries() {
+        // 22:00 UTC on May 1 is already May 2 in UTC+3
+        val lateUtc = Instant.parse("2024-05-01T22:00:00Z")
+        val earlyUtc = Instant.parse("2024-05-01T10:00:00Z")
+        val zone = ZoneOffset.ofHours(3)
+        val entries = interleaveHistoryDateMarkers(
+            listOf(tx(2, lateUtc), tx(1, earlyUtc)),
+            previousDay = null,
+            zone = zone,
+        )
+        assertEquals(
+            listOf(
+                HistoryListEntry.DateMarker(LocalDate.of(2024, 5, 2)),
+                HistoryListEntry.Transaction(tx(2, lateUtc)),
+                HistoryListEntry.DateMarker(LocalDate.of(2024, 5, 1)),
+                HistoryListEntry.Transaction(tx(1, earlyUtc)),
             ),
             entries,
         )

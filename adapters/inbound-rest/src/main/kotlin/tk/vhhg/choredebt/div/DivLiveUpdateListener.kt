@@ -18,17 +18,16 @@ class DivLiveUpdateListener(
 
     override fun onGroupDebtsChanged(groupId: GroupId) {
         val members = getGroupService(groupId)
-        val latest = cardsFactory.latestHistory(groupId)
         for (member in members) {
-            sseHub.send(
-                member.id,
-                "debts.update",
+            val debtsCard = cardsFactory.debtsCard(member.id)
+            sseHub.send(member.id, "debts.update") { zone ->
+                val latest = cardsFactory.latestHistory(groupId, zone)
                 DebtsUpdate(
-                    debtsCard = cardsFactory.debtsCard(member.id),
+                    debtsCard = debtsCard,
                     latestTransactionId = latest?.first,
                     latestHistoryJson = latest?.second,
-                ).toJson(),
-            )
+                ).toJson()
+            }
         }
     }
 

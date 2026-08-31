@@ -58,14 +58,31 @@ private fun isPerson1First(op: DebtOperation): Boolean =
         OperationType.DEBT,
     ) || op.amount < 0L && op.operationType == OperationType.RETURN
 
-internal fun formatHistoryTimestamp(createdAt: Instant): String =
-    HISTORY_TIMESTAMP_FORMATTER.format(createdAt)
+internal fun formatHistoryTimestamp(createdAt: Instant, zone: ZoneOffset = ZoneOffset.UTC): String =
+    HISTORY_TIMESTAMP_FORMATTER.withZone(zone).format(createdAt)
+
+/**
+ * Same as [formatHistoryTimestamp] plus an explicit GMT offset, e.g. `01.05.2024 17:30 GMT+3`.
+ * Zero offset minutes are omitted (`GMT+3`); non-zero minutes keep `GMT+3:30`.
+ */
+internal fun formatCachedHistoryTimestamp(createdAt: Instant, zone: ZoneOffset = ZoneOffset.UTC): String =
+    "${formatHistoryTimestamp(createdAt, zone)} ${formatGmtOffsetLabel(zone)}"
+
+internal fun formatGmtOffsetLabel(zone: ZoneOffset): String {
+    if (zone.totalSeconds == 0) return "GMT+0"
+    val totalMinutes = zone.totalSeconds / 60
+    val sign = if (totalMinutes >= 0) "+" else "-"
+    val absMinutes = totalMinutes.absoluteValue
+    val hours = absMinutes / 60
+    val minutes = absMinutes % 60
+    return if (minutes == 0) "GMT$sign$hours" else "GMT$sign$hours:${"%02d".format(minutes)}"
+}
 
 internal fun formatHistoryDateMarker(day: LocalDate): String =
     HISTORY_DATE_MARKER_FORMATTER.format(day)
 
-internal fun utcLocalDate(createdAt: Instant): LocalDate =
-    createdAt.atZone(ZoneOffset.UTC).toLocalDate()
+internal fun localDate(createdAt: Instant, zone: ZoneOffset = ZoneOffset.UTC): LocalDate =
+    createdAt.atZone(zone).toLocalDate()
 
 /**
  * Interleaves date-marker entries around transactions ordered newest → oldest.
@@ -74,7 +91,7 @@ internal fun utcLocalDate(createdAt: Instant): LocalDate =
  * - [reverse] `true`: marker **after** the last tx of each day (chat / `LazyColumn(reverseLayout)` —
  *   index 0 at the bottom, so the marker renders above that day's cards).
  *
- * [previousDay] is the UTC day of the cursor transaction (prior page):
+ * [previousDay] is the calendar day of the cursor transaction (prior page) in [zone]:
  * - normal: suppresses a duplicate leading marker when the page continues the same day;
  * - reverse: if this page starts on a different day, emits [previousDay]'s marker first (day closed
  *   between pages). Trailing day on a page with [hasMore] stays open until a later page.
@@ -84,20 +101,22 @@ internal fun interleaveHistoryDateMarkers(
     previousDay: LocalDate?,
     reverse: Boolean = false,
     hasMore: Boolean = false,
+    zone: ZoneOffset = ZoneOffset.UTC,
 ): List<HistoryListEntry> {
+    fun dayOf(instant: Instant) = localDate(instant, zone)
     if (reverse) {
         return buildList {
             if (previousDay != null && transactions.isNotEmpty()) {
-                val firstDay = utcLocalDate(transactions.first().createdAt)
+                val firstDay = dayOf(transactions.first().createdAt)
                 if (firstDay != previousDay) {
                     add(HistoryListEntry.DateMarker(previousDay))
                 }
             }
             for (index in transactions.indices) {
                 val tx = transactions[index]
-                val day = utcLocalDate(tx.createdAt)
+                val day = dayOf(tx.createdAt)
                 add(HistoryListEntry.Transaction(tx))
-                val nextDay = transactions.getOrNull(index + 1)?.let { utcLocalDate(it.createdAt) }
+                val nextDay = transactions.getOrNull(index + 1)?.let { dayOf(it.createdAt) }
                 when {
                     nextDay != null && nextDay != day -> add(HistoryListEntry.DateMarker(day))
                     nextDay == null && !hasMore -> add(HistoryListEntry.DateMarker(day))
@@ -108,7 +127,7 @@ internal fun interleaveHistoryDateMarkers(
     var prevDay = previousDay
     return buildList {
         for (tx in transactions) {
-            val day = utcLocalDate(tx.createdAt)
+            val day = dayOf(tx.createdAt)
             if (prevDay == null || day != prevDay) {
                 add(HistoryListEntry.DateMarker(day))
                 prevDay = day
@@ -125,7 +144,6 @@ internal sealed class HistoryListEntry {
 
 private val HISTORY_TIMESTAMP_FORMATTER: DateTimeFormatter =
     DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")
-        .withZone(ZoneOffset.UTC)
 
 private val HISTORY_DATE_MARKER_FORMATTER: DateTimeFormatter =
     DateTimeFormatter.ofPattern("d MMMM yyyy")

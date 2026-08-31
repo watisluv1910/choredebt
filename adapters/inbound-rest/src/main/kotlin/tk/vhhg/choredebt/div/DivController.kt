@@ -31,13 +31,15 @@ class DivController(
     fun sse(
         @RequestHeader("Authorization") authorization: String?,
         @RequestHeader("X-App-Version") appVersion: String,
+        @RequestHeader(value = "X-Timezone", required = false) timezone: String? = null,
     ): ResponseEntity<SseEmitter> {
         val (username, userId) = extractUser(authorization)
             ?: throw ResponseStatusException(HttpStatus.UNAUTHORIZED, "Tokens expired")
+        val zone = parseTimezoneHeader(timezone)
         val emitter = SseEmitter(0L)
-        sseHub.register(userId, emitter)
+        sseHub.register(userId, emitter, zone)
         try {
-            sseHub.send(userId, "snapshot", cardsFactory.snapshot(userId, username).toJson())
+            sseHub.send(userId, "snapshot", cardsFactory.snapshot(userId, username, zone).toJson())
         } catch (e: Exception) {
             sseHub.unregister(userId, emitter)
             emitter.completeWithError(e)

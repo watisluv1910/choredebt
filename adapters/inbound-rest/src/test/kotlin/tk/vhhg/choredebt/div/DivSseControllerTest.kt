@@ -32,6 +32,7 @@ import tk.vhhg.choredebt.service.debt.GetHistoryTransactionService
 import tk.vhhg.choredebt.service.debt.GetLatestHistoryTransactionService
 import tools.jackson.databind.json.JsonMapper
 import java.time.Instant
+import java.time.ZoneOffset
 
 class DivSseControllerTest {
 
@@ -190,6 +191,9 @@ class DivSseControllerTest {
         val row = cardJson(snapshot.latestHistoryJson)
         assertTrue(row.has("card") && row.has("templates"))
         assertTrue(row.toString().contains("coffee"))
+        assertTrue(row.toString().contains("GMT+0"), row.toString())
+        val zoned = h.factory.snapshot(me.id, me.username, ZoneOffset.ofHours(3))
+        assertTrue(zoned.latestHistoryJson!!.contains("GMT+3"), zoned.latestHistoryJson)
         val json = cardJson(snapshot.toJson())
         assertEquals(1L, json.get("latestTransactionId").asLong())
         assertFalse(json.get("latestHistoryJson").isNull)

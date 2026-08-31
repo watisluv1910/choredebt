@@ -33,6 +33,7 @@ import tk.vhhg.choredebt.service.debt.GetLatestHistoryTransactionService
 import tk.vhhg.choredebt.service.debt.SplitDebtService
 import tools.jackson.databind.json.JsonMapper
 import java.time.Instant
+import java.time.ZoneOffset
 
 class DivLiveUpdateListenerTest {
 
@@ -128,6 +129,31 @@ class DivLiveUpdateListenerTest {
         assertEquals(1, h.hub.size(me.id))
         assertEquals(1, h.hub.size(alice.id))
         assertEquals(0, h.hub.size(bob.id))
+    }
+
+    @Test
+    fun debtsUpdateRendersLatestHistoryPerEmitterTimezone() {
+        val h = harness()
+        h.hub.register(me.id, SseEmitter(0L), ZoneOffset.ofHours(3))
+        h.hub.register(alice.id, SseEmitter(0L), ZoneOffset.ofHours(-5))
+        h.debtRepo.seed(
+            DebtOperation(
+                id = 9L,
+                person1 = me,
+                person2 = alice,
+                amount = 40L,
+                createdAt = Instant.parse("2024-05-01T14:30:00Z"),
+                groupId = GroupId(1),
+                operationType = OperationType.DEBT,
+                transactionId = 1L,
+                reason = "coffee",
+            )
+        )
+        h.listener.onGroupDebtsChanged(GroupId(1))
+        val meJson = h.hub.sent.single { it.first == me.id }.third
+        val aliceJson = h.hub.sent.single { it.first == alice.id }.third
+        assertTrue(meJson.contains("17:30 GMT+3"), meJson)
+        assertTrue(aliceJson.contains("09:30 GMT-5"), aliceJson)
     }
 
     @Test

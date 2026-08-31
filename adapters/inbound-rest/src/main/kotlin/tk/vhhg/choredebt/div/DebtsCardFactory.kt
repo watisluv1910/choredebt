@@ -15,7 +15,7 @@ import tk.vhhg.choredebt.div.page.ProfilePage
 import tk.vhhg.choredebt.div.page.SplitterWidget
 import tk.vhhg.choredebt.div.page.formatHistoryDateMarker
 import tk.vhhg.choredebt.div.page.interleaveHistoryDateMarkers
-import tk.vhhg.choredebt.div.page.utcLocalDate
+import tk.vhhg.choredebt.div.page.localDate
 import tk.vhhg.choredebt.div.sse.SseSnapshot
 import tk.vhhg.choredebt.model.GroupId
 import tk.vhhg.choredebt.model.HistoryPage
@@ -29,6 +29,7 @@ import tk.vhhg.choredebt.service.debt.GetHistoryTransactionService
 import tk.vhhg.choredebt.service.debt.GetLatestHistoryTransactionService
 import tools.jackson.databind.json.JsonMapper
 import java.time.LocalDate
+import java.time.ZoneOffset
 
 @Component
 class DebtsCardFactory(
@@ -68,9 +69,9 @@ class DebtsCardFactory(
         )
     }.json
 
-    fun snapshot(userId: PersonId, username: String): SseSnapshot {
+    fun snapshot(userId: PersonId, username: String, zone: ZoneOffset = ZoneOffset.UTC): SseSnapshot {
         val members = getGroupService(userId)
-        val latest = members.firstOrNull()?.groupId?.let { latestHistory(it) }
+        val latest = members.firstOrNull()?.groupId?.let { latestHistory(it, zone) }
         return SseSnapshot(
             cards = mapOf(
                 "debtsCard" to debtsCard(userId),
@@ -83,14 +84,20 @@ class DebtsCardFactory(
         )
     }
 
-    fun historyRow(tx: HistoryTransaction): String = historyCard(tx).json
+    fun historyRow(
+        tx: HistoryTransaction,
+        zone: ZoneOffset = ZoneOffset.UTC,
+        withExplicitOffset: Boolean = false,
+    ): String = historyCard(tx, zone, withExplicitOffset).json
+
     fun historyDateMarker(day: LocalDate): String =
         historyDateMarkerCard(formatHistoryDateMarker(day)).json
+
     fun noHistoryRow(): String = noHistoryCard().json
 
     /**
      * Flattens a transaction page into DivKit card JSON strings, inserting date-marker cards
-     * between UTC calendar days. [cursorTransactionId] seeds [previousDay] so the same day
+     * between calendar days in [zone]. [cursorTransactionId] seeds [previousDay] so the same day
      * continuing across a page boundary does not get a duplicate marker (normal order only).
      * [reverse] places markers after each day group for chat-style / reverseLayout lists.
      */
@@ -99,29 +106,31 @@ class DebtsCardFactory(
         groupId: GroupId,
         cursorTransactionId: Long?,
         reverse: Boolean = false,
+        zone: ZoneOffset = ZoneOffset.UTC,
     ): List<String> {
         val previousDay = cursorTransactionId?.let { cursor ->
-            getHistoryTransactionService(groupId, cursor)?.createdAt?.let(::utcLocalDate)
+            getHistoryTransactionService(groupId, cursor)?.createdAt?.let { localDate(it, zone) }
         }
         return interleaveHistoryDateMarkers(
             transactions = page.items,
             previousDay = previousDay,
             reverse = reverse,
             hasMore = page.nextCursor != null,
+            zone = zone,
         ).map { entry ->
             when (entry) {
                 is HistoryListEntry.DateMarker -> historyDateMarker(entry.day)
-                is HistoryListEntry.Transaction -> historyRow(entry.tx)
+                is HistoryListEntry.Transaction -> historyRow(entry.tx, zone)
             }
         }
     }
 
-    fun latestHistory(groupId: GroupId): Pair<Long, String>? {
+    fun latestHistory(groupId: GroupId, zone: ZoneOffset = ZoneOffset.UTC): Pair<Long, String>? {
         val tx = getLatestHistoryTransactionService(groupId)
         return if (tx == null) {
             -1L to noHistoryRow()
         } else {
-            tx.transactionId to historyRow(tx)
+            tx.transactionId to historyRow(tx, zone, withExplicitOffset = true)
         }
     }
 
@@ -131,8 +140,12 @@ class DebtsCardFactory(
         data(logId = "scaffold", div = div())
     }
 
-    private fun historyCard(tx: HistoryTransaction) = divan {
-        data(logId = "historyRow", div = HistoryRow(tx))
+    private fun historyCard(
+        tx: HistoryTransaction,
+        zone: ZoneOffset,
+        withExplicitOffset: Boolean,
+    ) = divan {
+        data(logId = "historyRow", div = HistoryRow(tx, zone, withExplicitOffset))
     }
 
     private fun historyDateMarkerCard(label: String) = divan {
