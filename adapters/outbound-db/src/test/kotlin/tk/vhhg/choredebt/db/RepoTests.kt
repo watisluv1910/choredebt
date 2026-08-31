@@ -197,42 +197,70 @@ class RepoTests(
     }
 
     @Test
-    fun historyPageOrdersAndPagesByIdWhenCreatedAtAndTransactionIdMatch() {
+    fun historyPageGroupsOpsByTransactionAndPagesByTransactionId() {
         val people = listOf(
             personRepo.create("John", 1),
             personRepo.create("Pou", 1),
             personRepo.create("Mary", 1),
         )
         val sameInstant = Instant.parse("2024-01-01T12:00:00Z")
-        val sameTxId = 7L
-        val inserted = (1..5).map { i ->
+        // Five ops under one transactionId → one history page item
+        val sameTxOps = (1..5).map { i ->
             debtRepo.addDebt(
                 personId = people[0].id,
                 obligorId = people[1].id,
                 amount = i * 100L,
-                reason = "op-$i",
+                reason = "same-tx",
                 type = OperationType.DEBT,
-                txId = sameTxId,
+                txId = 7L,
                 groupId = GroupId(1),
                 createdAt = sameInstant,
             ) ?: fail("addDebt returned null")
         }
-        assertEquals(inserted.map { it.id }, inserted.map { it.id }.sorted())
+        assertEquals(sameTxOps.map { it.id }, sameTxOps.map { it.id }.sorted())
+
+        // Two more transactions (one op each)
+        val tx8 = debtRepo.addDebt(
+            personId = people[0].id,
+            obligorId = people[1].id,
+            amount = 10L,
+            reason = "tx-8",
+            type = OperationType.DEBT,
+            txId = 8L,
+            groupId = GroupId(1),
+            createdAt = sameInstant,
+        ) ?: fail("addDebt returned null")
+        val tx9 = debtRepo.addDebt(
+            personId = people[0].id,
+            obligorId = people[1].id,
+            amount = 20L,
+            reason = "tx-9",
+            type = OperationType.DEBT,
+            txId = 9L,
+            groupId = GroupId(1),
+            createdAt = sameInstant,
+        ) ?: fail("addDebt returned null")
 
         val firstPage = debtRepo.getHistoryPage(GroupId(1), cursor = null, limit = 2)
         assertEquals(2, firstPage.items.size)
-        assertEquals(listOf(inserted[4].id, inserted[3].id), firstPage.items.map { it.id })
-        assertEquals(inserted[3].id, firstPage.nextCursor)
+        assertEquals(listOf(9L, 8L), firstPage.items.map { it.transactionId })
+        assertEquals(listOf("tx-9", "tx-8"), firstPage.items.map { it.reason })
+        assertEquals(8L, firstPage.nextCursor)
+        assertEquals(1, firstPage.items[0].operations.size)
+        assertEquals(tx9.id, firstPage.items[0].operations.single().id)
+        assertEquals(tx8.id, firstPage.items[1].operations.single().id)
 
         val secondPage = debtRepo.getHistoryPage(GroupId(1), cursor = firstPage.nextCursor, limit = 2)
-        assertEquals(2, secondPage.items.size)
-        assertEquals(listOf(inserted[2].id, inserted[1].id), secondPage.items.map { it.id })
-        assertEquals(inserted[1].id, secondPage.nextCursor)
-
-        val lastPage = debtRepo.getHistoryPage(GroupId(1), cursor = secondPage.nextCursor, limit = 2)
-        assertEquals(1, lastPage.items.size)
-        assertEquals(listOf(inserted[0].id), lastPage.items.map { it.id })
-        assertEquals(null, lastPage.nextCursor)
+        assertEquals(1, secondPage.items.size)
+        assertEquals(7L, secondPage.items.single().transactionId)
+        assertEquals("same-tx", secondPage.items.single().reason)
+        assertEquals(5, secondPage.items.single().operations.size)
+        // Ops within a transaction are id ASC
+        assertEquals(
+            sameTxOps.map { it.id }.sorted(),
+            secondPage.items.single().operations.map { it.id },
+        )
+        assertEquals(null, secondPage.nextCursor)
     }
 
     @Test
@@ -242,22 +270,24 @@ class RepoTests(
             personRepo.create("Pou", 1),
         )
         val createdAt = Instant.parse("2024-06-01T12:00:00Z")
-        val initial = (1..4).map { i ->
+        val initialTxIds = (1L..4L).map { txId ->
             debtRepo.addDebt(
                 personId = people[0].id,
                 obligorId = people[1].id,
-                amount = i * 10L,
-                reason = "old-$i",
+                amount = txId * 10L,
+                reason = "old-$txId",
                 type = OperationType.DEBT,
-                txId = 1L,
+                txId = txId,
                 groupId = GroupId(1),
                 createdAt = createdAt,
             ) ?: fail("addDebt returned null")
+            txId
         }
 
         val firstPage = debtRepo.getHistoryPage(GroupId(1), cursor = null, limit = 2)
-        assertEquals(listOf(initial[3].id, initial[2].id), firstPage.items.map { it.id })
-        assertEquals(initial[2].id, firstPage.nextCursor)
+        assertEquals(listOf(4L, 3L), firstPage.items.map { it.transactionId })
+        assertEquals(listOf("old-4", "old-3"), firstPage.items.map { it.reason })
+        assertEquals(3L, firstPage.nextCursor)
 
         val newer = debtRepo.addDebt(
             personId = people[0].id,
@@ -265,20 +295,27 @@ class RepoTests(
             amount = 999L,
             reason = "interleaved-new",
             type = OperationType.DEBT,
-            txId = 2L,
+            txId = 5L,
             groupId = GroupId(1),
             createdAt = createdAt.plusSeconds(60),
         ) ?: fail("addDebt returned null")
-        assert(newer.id > initial.last().id)
+        assertEquals(5L, newer.transactionId)
 
         val secondPage = debtRepo.getHistoryPage(GroupId(1), cursor = firstPage.nextCursor, limit = 2)
-        assertEquals(listOf(initial[1].id, initial[0].id), secondPage.items.map { it.id })
+        assertEquals(listOf(2L, 1L), secondPage.items.map { it.transactionId })
+        assertEquals(listOf("old-2", "old-1"), secondPage.items.map { it.reason })
         assertEquals(null, secondPage.nextCursor)
-        assert(secondPage.items.none { it.id == newer.id })
-        assert(secondPage.items.none { it.id in firstPage.items.map { op -> op.id } })
+        assert(secondPage.items.none { it.transactionId == newer.transactionId })
+        assert(
+            secondPage.items.none {
+                it.transactionId in firstPage.items.map { tx -> tx.transactionId }
+            },
+        )
+        assertEquals(initialTxIds.toSet(), (firstPage.items + secondPage.items).map { it.transactionId }.toSet())
 
         val refreshedFirst = debtRepo.getHistoryPage(GroupId(1), cursor = null, limit = 2)
-        assertEquals(newer.id, refreshedFirst.items.first().id)
+        assertEquals(5L, refreshedFirst.items.first().transactionId)
+        assertEquals("interleaved-new", refreshedFirst.items.first().reason)
     }
 
     @Test

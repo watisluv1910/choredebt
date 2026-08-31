@@ -12,6 +12,7 @@ import tk.vhhg.choredebt.model.Balance
 import tk.vhhg.choredebt.model.DebtOperation
 import tk.vhhg.choredebt.model.GroupId
 import tk.vhhg.choredebt.model.HistoryPage
+import tk.vhhg.choredebt.model.HistoryTransaction
 import tk.vhhg.choredebt.model.OperationType
 import tk.vhhg.choredebt.model.Person
 import tk.vhhg.choredebt.model.PersonId
@@ -26,7 +27,9 @@ import tk.vhhg.choredebt.service.GetThemesService
 import tk.vhhg.choredebt.service.debt.CancelDebtTransactionService
 import tk.vhhg.choredebt.service.debt.EachOweService
 import tk.vhhg.choredebt.service.debt.GetBalanceService
-import tk.vhhg.choredebt.service.debt.GetHistoryService
+import tk.vhhg.choredebt.service.debt.GetHistoryPageService
+import tk.vhhg.choredebt.service.debt.GetHistoryTransactionService
+import tk.vhhg.choredebt.service.debt.GetLatestHistoryTransactionService
 import tk.vhhg.choredebt.service.debt.SplitDebtService
 import tools.jackson.databind.json.JsonMapper
 import java.time.Instant
@@ -50,7 +53,8 @@ class DivLiveUpdateListenerTest {
         val factory = DebtsCardFactory(
             getBalanceService = GetBalanceService(debtRepo, personRepo),
             getGroupService = GetGroupService(personRepo),
-            getHistoryService = GetHistoryService(debtRepo, personRepo),
+            getLatestHistoryTransactionService = GetLatestHistoryTransactionService(debtRepo),
+            getHistoryTransactionService = GetHistoryTransactionService(debtRepo),
             getGroupPasswordService = GetGroupPasswordService(personRepo),
             getThemesService = emptyThemes(),
         )
@@ -67,7 +71,7 @@ class DivLiveUpdateListenerTest {
             authRepository = LiveUpdateAuthRepository("me" to me.id),
             getGroupService = GetGroupService(personRepo),
             splitDebtService = split,
-            getHistoryService = GetHistoryService(debtRepo, personRepo),
+            getHistoryPageService = GetHistoryPageService(debtRepo, personRepo),
             cardsFactory = factory,
         )
     }
@@ -83,10 +87,10 @@ class DivLiveUpdateListenerTest {
         val card = cardJson(node.get("debtsCard").asString())
         assertTrue(card.has("card") && card.has("templates"), "debtsCard is not {templates,card}: $json")
         if (expectedLatestId == null) {
-            assertTrue(node.get("latestOperationId").isNull, json)
+            assertTrue(node.get("latestTransactionId").isNull, json)
             assertTrue(node.get("latestHistoryJson").isNull, json)
         } else {
-            assertEquals(expectedLatestId, node.get("latestOperationId").asLong())
+            assertEquals(expectedLatestId, node.get("latestTransactionId").asLong())
             val row = cardJson(node.get("latestHistoryJson").asString())
             assertTrue(row.has("card") && row.has("templates"), "latestHistoryJson is not {templates,card}")
             if (expectedReason != null) {
@@ -118,7 +122,7 @@ class DivLiveUpdateListenerTest {
         assertEquals(setOf(me.id, alice.id, bob.id), byPerson.keys)
         assertTrue(h.hub.sent.all { it.second == "debts.update" })
         for (event in h.hub.sent) {
-            assertDebtsUpdate(event.third, expectedLatestId = 9L, expectedReason = "coffee")
+            assertDebtsUpdate(event.third, expectedLatestId = 1L, expectedReason = "coffee")
         }
         assertEquals(1, h.hub.size(me.id))
         assertEquals(1, h.hub.size(alice.id))
@@ -143,7 +147,7 @@ class DivLiveUpdateListenerTest {
         assertDebtsUpdate(meEvents[0].third, expectedLatestId = latest.first, expectedReason = "lunch")
         assertDebtsUpdate(aliceEvents[0].third, expectedLatestId = latest.first, expectedReason = "lunch")
         val meCard = cardJson(cardJson(meEvents[0].third).get("debtsCard").asString()).toString()
-        assertTrue(meCard.contains("Alice owes you: 10"), meCard)
+        assertTrue(meCard.contains("Alice должен me 10,00"), meCard)
     }
 
     @Test
@@ -285,6 +289,7 @@ private class LiveUpdateDebtRepository(
     fun seed(op: DebtOperation) {
         operations += op
         if (op.id >= nextId) nextId = op.id + 1
+        if (op.transactionId >= nextTx) nextTx = op.transactionId + 1
     }
     override fun getGroupBalance(personId: PersonId, groupId: GroupId): List<Balance> =
         net.map { (pair, amount) ->
@@ -326,18 +331,30 @@ private class LiveUpdateDebtRepository(
         return op
     }
     override fun getNextTransactionId(groupId: GroupId): Long = nextTx++
-    override fun getLastTransactionId(groupId: GroupId): Long = nextTx - 1
-    override fun getLastTransaction(groupId: GroupId): List<DebtOperation> =
-        operations.filter { it.transactionId == getLastTransactionId(groupId) }
+    override fun getLastTransactionId(groupId: GroupId): Long =
+        operations.filter { it.groupId == groupId }.maxOfOrNull { it.transactionId } ?: 0
+    override fun getLastTransaction(groupId: GroupId): List<DebtOperation> {
+        val last = getLastTransactionId(groupId)
+        return operations.filter { it.groupId == groupId && it.transactionId == last }
+    }
+    override fun getTransaction(groupId: GroupId, transactionId: Long): List<DebtOperation> =
+        operations.filter { it.transactionId == transactionId && it.groupId == groupId }
     override fun getHistoryAtAndAfter(afterDate: Instant, groupId: GroupId) = operations
     override fun getHistoryPage(groupId: GroupId, cursor: Long?, limit: Int): HistoryPage {
-        val filtered = operations
+        val txIds = operations
             .filter { it.groupId == groupId }
-            .filter { cursor == null || it.id < cursor }
-            .sortedByDescending { it.id }
-        val hasMore = filtered.size > limit
-        val items = if (hasMore) filtered.take(limit) else filtered
-        return HistoryPage(items, if (hasMore) items.lastOrNull()?.id else null)
+            .map { it.transactionId }
+            .distinct()
+            .filter { cursor == null || it < cursor }
+            .sortedDescending()
+        val hasMore = txIds.size > limit
+        val kept = if (hasMore) txIds.take(limit) else txIds
+        val items = kept.map { txId ->
+            val ops = operations.filter { it.transactionId == txId }.sortedBy { it.id }
+            val head = ops.first()
+            HistoryTransaction(txId, head.reason, head.createdAt, ops)
+        }
+        return HistoryPage(items, if (hasMore) kept.lastOrNull() else null)
     }
     override fun removeTransaction(transactionId: Long, groupId: GroupId) {
         operations.removeAll { it.transactionId == transactionId }

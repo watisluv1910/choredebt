@@ -15,6 +15,7 @@ import tk.vhhg.choredebt.model.Balance
 import tk.vhhg.choredebt.model.DebtOperation
 import tk.vhhg.choredebt.model.GroupId
 import tk.vhhg.choredebt.model.HistoryPage
+import tk.vhhg.choredebt.model.HistoryTransaction
 import tk.vhhg.choredebt.model.OperationType
 import tk.vhhg.choredebt.model.Person
 import tk.vhhg.choredebt.model.PersonId
@@ -27,7 +28,8 @@ import tk.vhhg.choredebt.service.GetGroupPasswordService
 import tk.vhhg.choredebt.service.GetGroupService
 import tk.vhhg.choredebt.service.GetThemesService
 import tk.vhhg.choredebt.service.debt.GetBalanceService
-import tk.vhhg.choredebt.service.debt.GetHistoryService
+import tk.vhhg.choredebt.service.debt.GetHistoryTransactionService
+import tk.vhhg.choredebt.service.debt.GetLatestHistoryTransactionService
 import tools.jackson.databind.json.JsonMapper
 import java.time.Instant
 
@@ -49,7 +51,8 @@ class DivSseControllerTest {
     ) = DebtsCardFactory(
         getBalanceService = GetBalanceService(debtRepo, personRepo),
         getGroupService = GetGroupService(personRepo),
-        getHistoryService = GetHistoryService(debtRepo, personRepo),
+        getLatestHistoryTransactionService = GetLatestHistoryTransactionService(debtRepo),
+        getHistoryTransactionService = GetHistoryTransactionService(debtRepo),
         getGroupPasswordService = GetGroupPasswordService(personRepo),
         getThemesService = emptyThemes(),
     )
@@ -117,7 +120,7 @@ class DivSseControllerTest {
             assertTrue(card.has("card"), "missing card key in $id")
             assertTrue(card.has("templates"), "missing templates key in $id")
         }
-        assertEquals(json.get("latestOperationId").longValue(), -1L)
+        assertEquals(json.get("latestTransactionId").longValue(), -1L)
         assertFalse(json.get("latestHistoryJson").isNull)
     }
 
@@ -161,7 +164,7 @@ class DivSseControllerTest {
         assertTrue(nav.contains("choredebt://nav?tab=history"), nav)
         val profile = cards.get("profileCard").asString()
         assertTrue(profile.contains("choredebt://drop-tokens"), profile)
-        assertEquals(json.get("latestOperationId").longValue(), -1L)
+        assertEquals(json.get("latestTransactionId").longValue(), -1L)
         assertFalse(json.get("latestHistoryJson").isNull)
     }
 
@@ -182,13 +185,13 @@ class DivSseControllerTest {
             )
         )
         val snapshot = h.factory.snapshot(me.id, me.username)
-        assertEquals(7L, snapshot.latestOperationId)
+        assertEquals(1L, snapshot.latestTransactionId)
         assertNotNull(snapshot.latestHistoryJson)
         val row = cardJson(snapshot.latestHistoryJson)
         assertTrue(row.has("card") && row.has("templates"))
         assertTrue(row.toString().contains("coffee"))
         val json = cardJson(snapshot.toJson())
-        assertEquals(7L, json.get("latestOperationId").asLong())
+        assertEquals(1L, json.get("latestTransactionId").asLong())
         assertFalse(json.get("latestHistoryJson").isNull)
     }
 }
@@ -232,17 +235,30 @@ private class FakeSseDebtRepository(
         hasCorrespondingDebt: Boolean,
     ): DebtOperation? = null
     override fun getNextTransactionId(groupId: GroupId): Long = 0
-    override fun getLastTransactionId(groupId: GroupId): Long = 0
-    override fun getLastTransaction(groupId: GroupId): List<DebtOperation> = emptyList()
+    override fun getLastTransactionId(groupId: GroupId): Long =
+        operations.filter { it.groupId == groupId }.maxOfOrNull { it.transactionId } ?: 0
+    override fun getLastTransaction(groupId: GroupId): List<DebtOperation> {
+        val last = getLastTransactionId(groupId)
+        return operations.filter { it.groupId == groupId && it.transactionId == last }
+    }
+    override fun getTransaction(groupId: GroupId, transactionId: Long): List<DebtOperation> =
+        operations.filter { it.transactionId == transactionId && it.groupId == groupId }
     override fun getHistoryAtAndAfter(afterDate: Instant, groupId: GroupId) = operations
     override fun getHistoryPage(groupId: GroupId, cursor: Long?, limit: Int): HistoryPage {
-        val filtered = operations
+        val txIds = operations
             .filter { it.groupId == groupId }
-            .filter { cursor == null || it.id < cursor }
-            .sortedByDescending { it.id }
-        val hasMore = filtered.size > limit
-        val items = if (hasMore) filtered.take(limit) else filtered
-        return HistoryPage(items, if (hasMore) items.lastOrNull()?.id else null)
+            .map { it.transactionId }
+            .distinct()
+            .filter { cursor == null || it < cursor }
+            .sortedDescending()
+        val hasMore = txIds.size > limit
+        val kept = if (hasMore) txIds.take(limit) else txIds
+        val items = kept.map { txId ->
+            val ops = operations.filter { it.transactionId == txId }.sortedBy { it.id }
+            val head = ops.first()
+            HistoryTransaction(txId, head.reason, head.createdAt, ops)
+        }
+        return HistoryPage(items, if (hasMore) kept.lastOrNull() else null)
     }
     override fun removeTransaction(transactionId: Long, groupId: GroupId) {}
 }

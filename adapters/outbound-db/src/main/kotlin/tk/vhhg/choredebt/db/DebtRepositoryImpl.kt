@@ -37,15 +37,32 @@ class DebtRepositoryImpl(
         cursor: Long?,
         limit: Int,
     ): HistoryPage {
-        val rows = debtJpaRepository.findForHistory(
+        val ids = debtJpaRepository.findTransactionIdsForHistory(
             groupId.value,
             cursor,
             Limit.of(limit + 1),
         )
-        val hasMore = rows.size > limit
-        val kept = if (hasMore) rows.dropLast(1) else rows
-        val items = kept.map(DebtOperationEntity::toDebtOperation)
-        val nextCursor = if (hasMore) items.lastOrNull()?.id else null
+        val hasMore = ids.size > limit
+        val keptIds = ids.take(limit)
+        if (keptIds.isEmpty()) {
+            return HistoryPage(items = emptyList(), nextCursor = null)
+        }
+        val opsByTxId = debtJpaRepository
+            .findByGroupIdAndTransactionIdIn(groupId.value, keptIds)
+            .map(DebtOperationEntity::toDebtOperation)
+            .groupBy { it.transactionId }
+        val items = keptIds.mapNotNull { txId ->
+            val ops = opsByTxId[txId] ?: return@mapNotNull null
+            val ordered = ops.sortedBy { it.id }
+            val head = ordered.first()
+            HistoryTransaction(
+                transactionId = txId,
+                reason = head.reason,
+                createdAt = head.createdAt,
+                operations = ordered,
+            )
+        }
+        val nextCursor = if (hasMore) keptIds.lastOrNull() else null
         return HistoryPage(items = items, nextCursor = nextCursor)
     }
 
@@ -127,6 +144,15 @@ class DebtRepositoryImpl(
                 groupId.value,
                 getLastTransactionId(groupId)
             )
+            .map(DebtOperationEntity::toDebtOperation)
+    }
+
+    override fun getTransaction(
+        groupId: GroupId,
+        transactionId: Long,
+    ): List<DebtOperation> {
+        return debtJpaRepository
+            .findByGroupIdAndTransactionId(groupId.value, transactionId)
             .map(DebtOperationEntity::toDebtOperation)
     }
 

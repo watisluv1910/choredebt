@@ -15,11 +15,27 @@ interface DebtJpaRepository : JpaRepository<DebtOperationEntity, Long> {
     ): List<DebtOperationEntity>
 
     @Query("""
-  SELECT d FROM DebtOperationEntity d
-  WHERE d.groupId = :groupId AND (:cursorId IS NULL OR d.id < :cursorId)
-  ORDER BY d.id DESC
+  SELECT d.transactionId FROM DebtOperationEntity d
+  WHERE d.groupId = :groupId
+    AND (:cursor IS NULL OR d.transactionId < :cursor)
+  GROUP BY d.transactionId
+  ORDER BY d.transactionId DESC
 """)
-    fun findForHistory(groupId: Int, cursorId: Long?, limit: Limit): List<DebtOperationEntity>
+    fun findTransactionIdsForHistory(
+        groupId: Int,
+        cursor: Long?,
+        limit: Limit,
+    ): List<Long>
+
+    @Query("""
+  SELECT d FROM DebtOperationEntity d
+  WHERE d.groupId = :groupId AND d.transactionId IN :transactionIds
+  ORDER BY d.transactionId DESC, d.id DESC
+""")
+    fun findByGroupIdAndTransactionIdIn(
+        groupId: Int,
+        transactionIds: Collection<Long>,
+    ): List<DebtOperationEntity>
 
     @Query("""
 SELECT d.person1.id as person1, d.person2.id as person2, SUM(d.amount) as amount

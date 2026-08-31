@@ -12,10 +12,36 @@ import tk.vhhg.choredebt.div.template.numberField
 import tk.vhhg.choredebt.div.template.textFieldWithHint
 import tk.vhhg.choredebt.div.template.wideButton
 import tk.vhhg.choredebt.model.Balance
+import tk.vhhg.choredebt.model.Gender
 import tk.vhhg.choredebt.model.Person
 import tk.vhhg.choredebt.model.PersonId
+import kotlin.math.absoluteValue
 
 internal data class DebtRow(val text: String, val amount: Long)
+
+private const val CENTS_IN_UNIT = 100
+
+/**
+ * Same wording as Telegram [MessageFormatter.balance]:
+ * `{debtor} должен/должна {creditor.dative} {N,NN}`.
+ */
+internal fun formatBalanceLine(balance: Balance): String {
+    val p1 = balance.person1
+    val p2 = balance.person2
+    return if (balance.amount > 0) {
+        val owes = if (p2.gender == Gender.FEMALE) "должна" else "должен"
+        "${p2.name} $owes ${p1.dative} ${formatBalanceAmount(balance.amount)}"
+    } else {
+        val owes = if (p1.gender == Gender.FEMALE) "должна" else "должен"
+        "${p1.name} $owes ${p2.dative} ${formatBalanceAmount(balance.amount)}"
+    }
+}
+
+private fun formatBalanceAmount(amount: Long): String =
+    "%d,%02d".format(
+        amount.absoluteValue / CENTS_IN_UNIT,
+        amount.absoluteValue % CENTS_IN_UNIT,
+    )
 
 /**
  * Splits pairwise net balances relative to the current user into:
@@ -35,29 +61,26 @@ internal fun classifyDebts(
     val hidden = mutableListOf<DebtRow>()
     for (balance in balances) {
         if (balance.amount == 0L) continue
+        val text = formatBalanceLine(balance)
+        val absAmount = balance.amount.absoluteValue
         val person1 = balance.person1
         val person2 = balance.person2
         when {
             person1.id == userId ->
                 if (balance.amount > 0) {
-                    hidden += DebtRow("${person2.name} owes you: ${balance.amount/100.0}", balance.amount)
+                    hidden += DebtRow(text, absAmount)
                 } else {
-                    shown += DebtRow("You owe ${person2.name}: ${-balance.amount/100.0}", -balance.amount)
+                    shown += DebtRow(text, absAmount)
                 }
 
             person2.id == userId ->
                 if (balance.amount > 0) {
-                    shown += DebtRow("You owe ${person1.name}: ${balance.amount/100.0}", balance.amount)
+                    shown += DebtRow(text, absAmount)
                 } else {
-                    hidden += DebtRow("${person1.name} owes you: ${-balance.amount/100.0}", -balance.amount)
+                    hidden += DebtRow(text, absAmount)
                 }
 
-            else ->
-                if (balance.amount > 0) {
-                    hidden += DebtRow("${person2.name} owes ${person1.name}: ${balance.amount/100.0}", balance.amount)
-                } else {
-                    hidden += DebtRow("${person1.name} owes ${person2.name}: ${-balance.amount/100.0}", -balance.amount)
-                }
+            else -> hidden += DebtRow(text, absAmount)
         }
     }
     return shown to hidden

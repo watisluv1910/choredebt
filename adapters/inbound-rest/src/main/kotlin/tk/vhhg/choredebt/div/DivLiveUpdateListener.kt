@@ -25,7 +25,7 @@ class DivLiveUpdateListener(
                 "debts.update",
                 DebtsUpdate(
                     debtsCard = cardsFactory.debtsCard(member.id),
-                    latestOperationId = latest?.first,
+                    latestTransactionId = latest?.first,
                     latestHistoryJson = latest?.second,
                 ).toJson(),
             )

@@ -17,6 +17,7 @@ class DebtServicesTest {
     private val eachOweService = EachOweService(repo, personRepo)
     private val getBalanceService = GetBalanceService(repo, personRepo)
     private val getHistoryService = GetHistoryService(repo, personRepo, 3)
+    private val getHistoryPageService = GetHistoryPageService(repo, personRepo)
     private val splitService = SplitDebtService(eachOweService)
 
 
@@ -352,7 +353,7 @@ class DebtServicesTest {
     @Test
     fun testHistoryPageEmpty() {
         groups[PersonId(1)] = GroupId(1)
-        val page = getHistoryService(PersonId(1), cursor = null, limit = 20)
+        val page = getHistoryPageService(PersonId(1), cursor = null, limit = 20)
         assert(page.items.isEmpty())
         assert(page.nextCursor == null)
     }
@@ -366,15 +367,18 @@ class DebtServicesTest {
         splitService.invoke(PersonId(1), listOf(PersonId(2)), 2000, "b")
         splitService.invoke(PersonId(1), listOf(PersonId(2)), 3000, "c")
 
-        val first = getHistoryService(PersonId(1), cursor = null, limit = 2)
+        val first = getHistoryPageService(PersonId(1), cursor = null, limit = 2)
         assert(first.items.size == 2)
-        assert(first.items[0].reason == "c" && first.items[0].amount == 3000L)
-        assert(first.items[1].reason == "b" && first.items[1].amount == 2000L)
-        assert(first.nextCursor == first.items.last().id)
+        assert(first.items[0].reason == "c")
+        assert(first.items[0].operations.single().amount == 3000L)
+        assert(first.items[1].reason == "b")
+        assert(first.items[1].operations.single().amount == 2000L)
+        assert(first.nextCursor == first.items.last().transactionId)
 
-        val second = getHistoryService(PersonId(1), cursor = first.nextCursor, limit = 2)
+        val second = getHistoryPageService(PersonId(1), cursor = first.nextCursor, limit = 2)
         assert(second.items.size == 1)
-        assert(second.items[0].reason == "a" && second.items[0].amount == 1000L)
+        assert(second.items[0].reason == "a")
+        assert(second.items[0].operations.single().amount == 1000L)
         assert(second.nextCursor == null)
     }
 
@@ -388,19 +392,23 @@ class DebtServicesTest {
         splitService.invoke(PersonId(1), listOf(PersonId(2)), 3000, "c")
         splitService.invoke(PersonId(1), listOf(PersonId(2)), 4000, "d")
 
-        val first = getHistoryService(PersonId(1), cursor = null, limit = 2)
+        val first = getHistoryPageService(PersonId(1), cursor = null, limit = 2)
         assert(first.items.map { it.reason } == listOf("d", "c"))
-        assert(first.nextCursor == first.items.last().id)
+        assert(first.nextCursor == first.items.last().transactionId)
 
         splitService.invoke(PersonId(1), listOf(PersonId(2)), 5000, "interleaved-new")
 
-        val second = getHistoryService(PersonId(1), cursor = first.nextCursor, limit = 2)
+        val second = getHistoryPageService(PersonId(1), cursor = first.nextCursor, limit = 2)
         assert(second.items.map { it.reason } == listOf("b", "a"))
         assert(second.nextCursor == null)
         assert(second.items.none { it.reason == "interleaved-new" })
-        assert(second.items.none { it.id in first.items.map { op -> op.id } })
+        assert(
+            second.items.none {
+                it.transactionId in first.items.map { tx -> tx.transactionId }
+            },
+        )
 
-        val refreshed = getHistoryService(PersonId(1), cursor = null, limit = 2)
+        val refreshed = getHistoryPageService(PersonId(1), cursor = null, limit = 2)
         assert(refreshed.items.first().reason == "interleaved-new")
     }
 
@@ -425,10 +433,10 @@ class DebtServicesTest {
             )
         )
 
-        val page = getHistoryService(PersonId(1), cursor = null, limit = 20)
+        val page = getHistoryPageService(PersonId(1), cursor = null, limit = 20)
         assert(page.items.size == 1)
         assert(page.items[0].reason == "cancelled-op")
-        assert(page.items[0].cancelled == 99L)
+        assert(page.items[0].operations.single().cancelled == 99L)
         assert(page.nextCursor == null)
     }
 

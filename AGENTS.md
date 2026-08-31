@@ -20,7 +20,9 @@ The project is organized into modules following hexagonal/clean architecture:
   - Pure business logic, no framework dependencies
 
 - **`usecase/`**: Application services and business logic implementations
-  - Services: `GetGroupService`, `GetGroupPasswordService`, `GetHistoryService`, balance/debt services
+  - Services: `GetGroupService`, `GetGroupPasswordService`, `GetHistoryService` (Telegram date-window),
+    `GetHistoryPageService` / `GetHistoryTransactionService` / `GetLatestHistoryTransactionService`
+    (DivKit history), balance/debt services
   - Orchestrates domain entities and repositories
   - Depends only on `domain/` module
 

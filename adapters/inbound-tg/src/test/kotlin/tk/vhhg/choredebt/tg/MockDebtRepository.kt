@@ -24,14 +24,20 @@ class MockDebtRepository(
         cursor: Long?,
         limit: Int,
     ): HistoryPage {
-        val filtered = operations
+        val txIds = operations
             .filter { it.groupId == groupId }
-            .filter { cursor == null || it.id < cursor }
-            .sortedByDescending { it.id }
-        val hasMore = filtered.size > limit
-        val items = if (hasMore) filtered.take(limit) else filtered
-        val nextCursor = if (hasMore) items.lastOrNull()?.id else null
-        return HistoryPage(items = items, nextCursor = nextCursor)
+            .map { it.transactionId }
+            .distinct()
+            .filter { cursor == null || it < cursor }
+            .sortedDescending()
+        val hasMore = txIds.size > limit
+        val kept = if (hasMore) txIds.take(limit) else txIds
+        val items = kept.map { txId ->
+            val ops = operations.filter { it.transactionId == txId }.sortedBy { it.id }
+            val head = ops.first()
+            HistoryTransaction(txId, head.reason, head.createdAt, ops)
+        }
+        return HistoryPage(items = items, nextCursor = if (hasMore) kept.lastOrNull() else null)
     }
 
     override fun getGroupBalance(
@@ -112,6 +118,9 @@ class MockDebtRepository(
         val lastTxId = getLastTransactionId(groupId)
         return operations.filter { it.transactionId == lastTxId }
     }
+
+    override fun getTransaction(groupId: GroupId, transactionId: Long): List<DebtOperation> =
+        operations.filter { it.transactionId == transactionId && it.groupId == groupId }
 
     override fun removeTransaction(
         transactionId: Long,

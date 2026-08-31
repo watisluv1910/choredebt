@@ -14,7 +14,7 @@ import org.springframework.web.server.ResponseStatusException
 import tk.vhhg.choredebt.model.PersonId
 import tk.vhhg.choredebt.port.AuthRepository
 import tk.vhhg.choredebt.service.GetGroupService
-import tk.vhhg.choredebt.service.debt.GetHistoryService
+import tk.vhhg.choredebt.service.debt.GetHistoryPageService
 import tk.vhhg.choredebt.service.debt.SplitDebtService
 import tools.jackson.databind.json.JsonMapper
 import java.math.BigDecimal
@@ -25,7 +25,7 @@ class DebtsDivController(
     private val authRepository: AuthRepository,
     private val getGroupService: GetGroupService,
     private val splitDebtService: SplitDebtService,
-    private val getHistoryService: GetHistoryService,
+    private val getHistoryPageService: GetHistoryPageService,
     private val cardsFactory: DebtsCardFactory,
 ) {
 
@@ -35,18 +35,24 @@ class DebtsDivController(
         @RequestHeader("X-App-Version") appVersion: String,
         @RequestParam(required = false) cursor: Long?,
         @RequestParam(required = false) limit: Long?,
+        @RequestParam(required = false, defaultValue = "false") reverse: Boolean,
     ): HistoryPageDTO {
         val userId = requireUser(authorization)
         val clampedLimit = (limit ?: 20L).coerceIn(1L, 100L).toInt()
-        val page = getHistoryService(userId, cursor, clampedLimit)
+        val page = getHistoryPageService(userId, cursor, clampedLimit)
         if (cursor == null && page.items.isEmpty()) {
             return HistoryPageDTO(
                 items = listOf(cardsFactory.noHistoryRow()),
                 nextCursor = page.nextCursor,
             )
         }
+        val groupId = getGroupService(userId).firstOrNull()?.groupId
+            ?: return HistoryPageDTO(
+                items = listOf(cardsFactory.noHistoryRow()),
+                nextCursor = null,
+            )
         return HistoryPageDTO(
-            items = page.items.map { op -> cardsFactory.historyRow(op) },
+            items = cardsFactory.buildHistoryListItems(page, groupId, cursor, reverse),
             nextCursor = page.nextCursor,
         )
     }

@@ -4,7 +4,7 @@ import tools.jackson.databind.json.JsonMapper
 
 data class SseSnapshot(
     val cards: Map<String, String>,
-    val latestOperationId: Long? = null,
+    val latestTransactionId: Long? = null,
     val latestHistoryJson: String? = null,
 ) {
     fun toJson(): String {
@@ -14,8 +14,8 @@ data class SseSnapshot(
         for ((id, json) in cards) {
             cardsNode.put(id, json)
         }
-        if (latestOperationId == null) node.putNull("latestOperationId")
-        else node.put("latestOperationId", latestOperationId)
+        if (latestTransactionId == null) node.putNull("latestTransactionId")
+        else node.put("latestTransactionId", latestTransactionId)
         if (latestHistoryJson == null) node.putNull("latestHistoryJson")
         else node.put("latestHistoryJson", latestHistoryJson)
         return mapper.writeValueAsString(node)

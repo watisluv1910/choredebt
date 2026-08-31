@@ -24,7 +24,8 @@ import tk.vhhg.choredebt.service.GetGroupPasswordService
 import tk.vhhg.choredebt.service.GetGroupService
 import tk.vhhg.choredebt.service.GetThemesService
 import tk.vhhg.choredebt.service.debt.GetBalanceService
-import tk.vhhg.choredebt.service.debt.GetHistoryService
+import tk.vhhg.choredebt.service.debt.GetHistoryTransactionService
+import tk.vhhg.choredebt.service.debt.GetLatestHistoryTransactionService
 import tools.jackson.databind.json.JsonMapper
 import java.time.Instant
 
@@ -38,7 +39,8 @@ class DivControllerPatchTest {
         val factory = DebtsCardFactory(
             getBalanceService = GetBalanceService(debtRepo, personRepo),
             getGroupService = GetGroupService(personRepo),
-            getHistoryService = GetHistoryService(debtRepo, personRepo),
+            getLatestHistoryTransactionService = GetLatestHistoryTransactionService(debtRepo),
+            getHistoryTransactionService = GetHistoryTransactionService(debtRepo),
             getGroupPasswordService = GetGroupPasswordService(personRepo),
             getThemesService = GetThemesService(object : ThemeRepository {
                 override fun findAll(): List<Theme> = emptyList()
@@ -169,6 +171,8 @@ private class PatchDebtRepository : DebtRepository {
     override fun getLastTransactionId(groupId: GroupId): Long = 0
 
     override fun getLastTransaction(groupId: GroupId): List<DebtOperation> = emptyList()
+
+    override fun getTransaction(groupId: GroupId, transactionId: Long): List<DebtOperation> = emptyList()
 
     override fun removeTransaction(transactionId: Long, groupId: GroupId) = Unit
 }

@@ -15,6 +15,14 @@ interface DebtRepository {
         groupId: GroupId
     ): List<DebtOperation>
 
+    /**
+     * Cursor-paginated history keyed by **transaction**, not by individual operation.
+     *
+     * [cursor] is a [tk.vhhg.choredebt.model.HistoryTransaction.transactionId] (or `null` for
+     * the first page). Returned [HistoryPage.nextCursor] is likewise a `transactionId`.
+     * [limit] counts transactions; operations that share a `transactionId` are grouped into
+     * one [tk.vhhg.choredebt.model.HistoryTransaction].
+     */
     fun getHistoryPage(
         groupId: GroupId,
         cursor: Long?,
@@ -48,6 +56,9 @@ interface DebtRepository {
     fun getLastTransactionId(groupId: GroupId): Long
 
     fun getLastTransaction(groupId: GroupId): List<DebtOperation>
+
+    /** All operations of one transaction, or empty if none. */
+    fun getTransaction(groupId: GroupId, transactionId: Long): List<DebtOperation>
 
     fun removeTransaction(transactionId: Long, groupId: GroupId)
 
