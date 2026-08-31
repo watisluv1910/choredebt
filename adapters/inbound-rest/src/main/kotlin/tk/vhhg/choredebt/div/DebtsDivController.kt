@@ -14,6 +14,7 @@ import org.springframework.web.server.ResponseStatusException
 import tk.vhhg.choredebt.model.PersonId
 import tk.vhhg.choredebt.port.AuthRepository
 import tk.vhhg.choredebt.service.GetGroupService
+import tk.vhhg.choredebt.service.debt.EachOweService
 import tk.vhhg.choredebt.service.debt.GetHistoryPageService
 import tk.vhhg.choredebt.service.debt.SplitDebtService
 import tools.jackson.databind.json.JsonMapper
@@ -25,6 +26,7 @@ class DebtsDivController(
     private val authRepository: AuthRepository,
     private val getGroupService: GetGroupService,
     private val splitDebtService: SplitDebtService,
+    private val eachOweService: EachOweService,
     private val getHistoryPageService: GetHistoryPageService,
     private val cardsFactory: DebtsCardFactory,
 ) {
@@ -65,13 +67,29 @@ class DebtsDivController(
     ): String {
         val userId = requireUser(authorization)
         val cmd = DivCommand(body)
-        if (cmd.name == "split") {
-            handleSplit(userId, cmd)
+        when (cmd.name) {
+            "split" -> handleSplit(userId, cmd)
+            "each" -> handleEach(userId, cmd)
         }
         return emptyCommandPatch()
     }
 
     private fun handleSplit(userId: PersonId, cmd: DivCommand) {
+        val (obligors, money, reason) = parseDebtCommand(userId, cmd)
+        splitDebtService(userId, obligors, money, reason)
+            ?: throw ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "split failed")
+    }
+
+    private fun handleEach(userId: PersonId, cmd: DivCommand) {
+        val (obligors, money, reason) = parseDebtCommand(userId, cmd)
+        eachOweService(userId, obligors, money, reason)
+            ?: throw ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "each failed")
+    }
+
+    private fun parseDebtCommand(
+        userId: PersonId,
+        cmd: DivCommand,
+    ): Triple<List<PersonId>, Long, String> {
         val selectedNames = (cmd["names"] ?: "")
             .split(",")
             .map { it.trim() }
@@ -85,8 +103,7 @@ class DebtsDivController(
             ?: throw ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid amount")
         val reason = cmd["reason"] ?: ""
 
-        splitDebtService(userId, obligors, money, reason)
-            ?: throw ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "split failed")
+        return Triple(obligors, money, reason)
     }
 
     companion object {

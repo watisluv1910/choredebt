@@ -71,6 +71,7 @@ class DivLiveUpdateListenerTest {
             authRepository = LiveUpdateAuthRepository("me" to me.id),
             getGroupService = GetGroupService(personRepo),
             splitDebtService = split,
+            eachOweService = eachOwe,
             getHistoryPageService = GetHistoryPageService(debtRepo, personRepo),
             cardsFactory = factory,
         )
