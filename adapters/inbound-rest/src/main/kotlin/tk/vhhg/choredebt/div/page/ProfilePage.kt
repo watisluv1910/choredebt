@@ -140,7 +140,7 @@ internal fun DivScope.ProfilePage(
                 ),
                 action = action(
                     logId = "logout",
-                    url = url("choredebt://drop-tokens"),
+                    typed = actionDownload().evaluate(url = expression("logout")),
                 ),
             ),
         ),

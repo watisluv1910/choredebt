@@ -11,6 +11,7 @@ import tk.vhhg.choredebt.model.Theme
 import tools.jackson.databind.json.JsonMapper
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class ProfilePageTest {
@@ -67,7 +68,10 @@ class ProfilePageTest {
 
     @Test
     fun hasLogoutAction() {
-        assertTrue(profileJson().contains("choredebt://drop-tokens"))
+        val json = profileJson()
+        assertTrue(json.contains("\"type\":\"download\"") || json.contains("\"type\": \"download\""), json)
+        assertTrue(json.contains("logout"), json)
+        assertFalse(json.contains("choredebt://drop-tokens"), json)
     }
 
     @Test

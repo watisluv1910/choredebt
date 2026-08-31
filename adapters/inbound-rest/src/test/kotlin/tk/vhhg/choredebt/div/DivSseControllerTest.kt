@@ -164,7 +164,11 @@ class DivSseControllerTest {
         assertTrue(nav.contains("choredebt://nav?tab=debts"), nav)
         assertTrue(nav.contains("choredebt://nav?tab=history"), nav)
         val profile = cards.get("profileCard").asString()
-        assertTrue(profile.contains("choredebt://drop-tokens"), profile)
+        assertTrue(profile.contains("logout"), profile)
+        assertTrue(
+            profile.contains("\"type\":\"download\"") || profile.contains("\"type\": \"download\""),
+            profile,
+        )
         assertEquals(json.get("latestTransactionId").longValue(), -1L)
         assertFalse(json.get("latestHistoryJson").isNull)
     }

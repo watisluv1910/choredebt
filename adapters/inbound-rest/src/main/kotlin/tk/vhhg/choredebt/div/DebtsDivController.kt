@@ -1,8 +1,10 @@
 package tk.vhhg.choredebt.div
 
+import divkit.dsl.action
 import divkit.dsl.divanPatch
 import divkit.dsl.patch
 import divkit.dsl.patchChange
+import divkit.dsl.url
 import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
@@ -72,6 +74,7 @@ class DebtsDivController(
         when (cmd.name) {
             "split" -> handleSplit(userId, cmd)
             "each" -> handleEach(userId, cmd)
+            "logout" -> return logoutCommandPatch()
         }
         return emptyCommandPatch()
     }
@@ -146,6 +149,26 @@ internal fun emptyCommandPatch(): String = JsonMapper.builder().build().writeVal
                 )
             ),
             onAppliedActions = emptyList(),
+            onFailedActions = emptyList(),
+        )
+    }
+)
+
+internal fun logoutCommandPatch(): String = JsonMapper.builder().build().writeValueAsString(
+    divanPatch {
+        patch(
+            changes = listOf(
+                patchChange(
+                    id = "nonexistent",
+                    items = emptyList()
+                )
+            ),
+            onAppliedActions = listOf(
+                action(
+                    logId = "logout",
+                    url = url("choredebt://drop-tokens"),
+                )
+            ),
             onFailedActions = emptyList(),
         )
     }
