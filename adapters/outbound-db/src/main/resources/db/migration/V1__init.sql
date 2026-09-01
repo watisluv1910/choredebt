@@ -9,7 +9,7 @@ CREATE TABLE persons (
   id INTEGER PRIMARY KEY DEFAULT nextval('persons_id_seq'),
   name VARCHAR(255) NOT NULL,
   dative VARCHAR(255) NOT NULL,
-  pwd_hash TEXT,
+  pwd_hash TEXT NOT NULL,
   group_id INTEGER NOT NULL,
   gender BOOLEAN,
   username VARCHAR(255) NOT NULL
@@ -36,9 +36,8 @@ CREATE TABLE debts (
   FOREIGN KEY (obligor) REFERENCES persons(id)
 );
 
-CREATE INDEX idx_debts_lender ON debts(lender);
-CREATE INDEX idx_debts_obligor ON debts(obligor);
 CREATE INDEX idx_debts_group_id ON debts(group_id);
+CREATE INDEX idx_debts_group_id_transaction_id ON debts(group_id, operation_id);
 CREATE INDEX idx_persons_group_id ON persons(group_id);
 
 CREATE SEQUENCE grp_password_id_seq
@@ -66,4 +65,16 @@ CREATE TABLE refresh_tokens (
     token_hash TEXT NOT NULL,
     person_id INTEGER NOT NULL,
     FOREIGN KEY (person_id) REFERENCES persons(id)
+);
+
+CREATE SEQUENCE themes_id_seq START WITH 1 INCREMENT BY 1;
+
+CREATE TABLE themes (
+    id              INTEGER PRIMARY KEY DEFAULT nextval('themes_id_seq'),
+    primary_color   VARCHAR(7) NOT NULL,
+    secondary_color VARCHAR(7) NOT NULL,
+    on_primary      VARCHAR(7) NOT NULL,
+    on_secondary    VARCHAR(7) NOT NULL,
+    error_color     VARCHAR(7) NOT NULL,
+    no_error        VARCHAR(7) NOT NULL
 );
