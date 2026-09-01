@@ -4,6 +4,7 @@ import divkit.dsl.*
 import divkit.dsl.core.expression
 import divkit.dsl.scope.DivScope
 import tk.vhhg.choredebt.div.DefaultColors.SECONDARY
+import tk.vhhg.choredebt.div.onSecondaryTextColor
 import tk.vhhg.choredebt.model.HistoryTransaction
 import java.time.ZoneOffset
 
@@ -37,16 +38,21 @@ internal fun DivScope.HistoryRow(
                 text(
                     text = tx.reason,
                     fontSize = 24,
-                    textColor = color("#FF000000"),
                     textAlignmentHorizontal = center,
                     width = matchParentSize(),
+                ).evaluate(
+                    textColor = onSecondaryTextColor(),
                 )
             )
             add(
                 column(
                     height = fixedSize(2),
                     width = matchParentSize(),
-                    background = solidBackground(color = color("#000000")).asList(),
+                    background = listOf(
+                        solidBackground().evaluate(
+                            color = onSecondaryTextColor(),
+                        )
+                    ),
                 )
             )
         }
@@ -55,21 +61,25 @@ internal fun DivScope.HistoryRow(
                 text(
                     text = formatOperation(op),
                     fontSize = 28,
-                    textColor = color("#FF000000"),
                     width = matchParentSize(),
+                ).evaluate(
+                    textColor = onSecondaryTextColor(),
                 )
             )
         }
         add(
             text(
+                margins = edgeInsets(top = 16),
                 text = if (withExplicitOffset) {
                     formatCachedHistoryTimestamp(tx.createdAt, zone)
                 } else {
                     formatHistoryTimestamp(tx.createdAt, zone)
                 },
                 fontSize = 20,
-                textColor = color("#FF888888"),
                 width = matchParentSize(),
+                alpha = 0.5,
+            ).evaluate(
+                textColor = onSecondaryTextColor(),
             )
         )
     },

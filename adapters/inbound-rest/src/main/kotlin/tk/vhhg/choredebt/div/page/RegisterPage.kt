@@ -4,6 +4,7 @@ import divkit.dsl.*
 import divkit.dsl.core.expression
 import divkit.dsl.scope.DivScope
 import tk.vhhg.choredebt.div.DivCommand
+import tk.vhhg.choredebt.div.onPrimaryTextColor
 import tk.vhhg.choredebt.div.template.labeledSwitch
 import tk.vhhg.choredebt.div.template.textFieldWithHint
 
@@ -32,6 +33,8 @@ internal fun DivScope.RegisterPage(): Div {
                 action = action(logId = "lr", typed = actionDownload().evaluate(
                     url = expression("lr/lr/@{encodeUri(lr_switch ? 'r' : 'l')}/username/@{encodeUri(username)}/password/@{encodeUri(password)}/grp/@{encodeUri(grp)}")
                 ))
+            ).evaluate(
+                textColor = onPrimaryTextColor(),
             )
         )
     )

@@ -7,6 +7,8 @@ import tk.vhhg.choredebt.div.DefaultColors
 import tk.vhhg.choredebt.div.DefaultColors.PRIMARY
 import tk.vhhg.choredebt.div.DefaultColors.SECONDARY
 import tk.vhhg.choredebt.div.Res
+import tk.vhhg.choredebt.div.onPrimaryTextColor
+import tk.vhhg.choredebt.div.onSecondaryTextColor
 import tk.vhhg.choredebt.div.template.inputField
 import tk.vhhg.choredebt.div.template.numberField
 import tk.vhhg.choredebt.div.template.textFieldWithHint
@@ -146,6 +148,8 @@ internal fun DivScope.DebtsCard(
                     width = matchParentSize(),
                     textAlignmentHorizontal = center,
                     fontSize = 16
+                ).evaluate(
+                    textColor = onPrimaryTextColor(),
                 ))
             }
         }
@@ -317,7 +321,9 @@ fun DivScope.splitterPage(
     },
     itemSpacing = 8,
     items = listOf(
-        text(width = matchParentSize(), text = title, fontSize = 24, textAlignmentHorizontal = center),
+        text(width = matchParentSize(), text = title, fontSize = 24, textAlignmentHorizontal = center).evaluate(
+            textColor = onSecondaryTextColor(),
+        ),
         inputField(
             id = "money_field",
             textVariable = "money",
@@ -343,6 +349,7 @@ fun DivScope.splitterPage(
                             fontSize = 24,
                             text = person.name,
                         ).evaluate(
+                            textColor = onSecondaryTextColor(),
                             alpha = expression("@{sel_${person.id.value} ? 1 : 0.3}")
                         )
                     ),
@@ -382,6 +389,7 @@ fun DivScope.splitterPage(
             ),
             paddings = edgeInsets(start = 16, end = 16, top = 8, bottom = 8),
         ).evaluate(
+            textColor = onPrimaryTextColor(),
             alpha = expression("@{${"len(money) != 0 && " + members.joinToString(separator = " || ", postfix = ")", prefix = "(") { "sel_${it.id.value}" }} ? 1 : 0.5}")
         ),
     ),

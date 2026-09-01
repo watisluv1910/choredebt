@@ -11,6 +11,7 @@ import tk.vhhg.choredebt.div.DefaultColors.ON_SECONDARY
 import tk.vhhg.choredebt.div.DefaultColors.PRIMARY
 import tk.vhhg.choredebt.div.DefaultColors.SECONDARY
 import tk.vhhg.choredebt.div.Res
+import tk.vhhg.choredebt.div.onSecondaryTextColor
 import tk.vhhg.choredebt.div.template.memberChoice
 import tk.vhhg.choredebt.model.Theme
 import java.net.URLEncoder
@@ -41,7 +42,9 @@ internal fun DivScope.ProfilePage(
                 ),
                 border = border(cornerRadius = 16),
                 items = listOf(
-                    text(text = Res.your_username.ru, fontSize = 16),
+                    text(text = Res.your_username.ru, fontSize = 16).evaluate(
+                        textColor = onSecondaryTextColor(),
+                    ),
                     text(
                         text = username,
                         width = matchParentSize(),
@@ -53,6 +56,8 @@ internal fun DivScope.ProfilePage(
                                 color = expression("@{primary !: $PRIMARY}")
                             )
                         )
+                    ).evaluate(
+                        textColor = onSecondaryTextColor(),
                     )
                 )
             ),
@@ -67,7 +72,9 @@ internal fun DivScope.ProfilePage(
                 ),
                 border = border(cornerRadius = 16),
                 items = listOf(
-                    text(text = Res.group_code_on_profile.ru, fontSize = 16),
+                    text(text = Res.group_code_on_profile.ru, fontSize = 16).evaluate(
+                        textColor = onSecondaryTextColor(),
+                    ),
                     container(
                         width = matchParentSize(),
                         paddings = edgeInsets(all = 8),
@@ -82,6 +89,8 @@ internal fun DivScope.ProfilePage(
                                 text = groupPassword,
                                 width = matchParentSize(),
                                 fontSize = 32,
+                            ).evaluate(
+                                textColor = onSecondaryTextColor(),
                             )
                         ),
                         actions = listOf(
@@ -110,7 +119,9 @@ internal fun DivScope.ProfilePage(
                 ),
                 border = border(cornerRadius = 16),
                 items = listOf(
-                    text(text = Res.theme.ru, fontSize = 16),
+                    text(text = Res.theme.ru, fontSize = 16).evaluate(
+                        textColor = onSecondaryTextColor(),
+                    ),
                     container(
                         orientation = horizontal,
                         width = matchParentSize(),
@@ -142,6 +153,8 @@ internal fun DivScope.ProfilePage(
                     logId = "logout",
                     typed = actionDownload().evaluate(url = expression("logout")),
                 ),
+            ).evaluate(
+                textColor = onSecondaryTextColor(),
             ),
         ),
     )

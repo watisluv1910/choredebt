@@ -6,6 +6,7 @@ import divkit.dsl.core.bind
 import divkit.dsl.core.expression
 import divkit.dsl.core.reference
 import tk.vhhg.choredebt.div.DefaultColors
+import tk.vhhg.choredebt.div.onSecondaryTextColor
 
 private val actionRef  = reference<List<Action>>("action-ref")
 private val textRef  = reference<String>("text-ref")
@@ -24,6 +25,8 @@ private val wideButtonTemplate = template("wide-button") {
         paddings = edgeInsets(all=8),
         textAlignmentHorizontal = center,
         alignmentVertical = center,
+    ).evaluate(
+        textColor = onSecondaryTextColor(),
     ).defer(
         actions = actionRef,
         text = textRef

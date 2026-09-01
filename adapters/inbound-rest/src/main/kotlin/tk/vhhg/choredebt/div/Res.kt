@@ -24,7 +24,7 @@ object Res {
     val submit = Translation("Готово", "Submit")
     val logout = Translation("Выйти", "Log out")
     val theme = Translation("Темы", "Themes")
-    val group_code_on_profile = Translation("Код группы: ", "Group code: ")
+    val group_code_on_profile = Translation("Код группы", "Group code")
     val your_username = Translation("Ваше имя пользователя", "Your username")
     val my_friends_already_use = Translation("Мои друзья уже пользуются приложением", "My friends already use this app")
     val log_in = Translation("Войти", "Log in")

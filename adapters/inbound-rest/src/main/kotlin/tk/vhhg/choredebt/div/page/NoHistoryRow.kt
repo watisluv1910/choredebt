@@ -5,6 +5,7 @@ import divkit.dsl.*
 import divkit.dsl.core.expression
 import tk.vhhg.choredebt.div.DefaultColors
 import tk.vhhg.choredebt.div.Res
+import tk.vhhg.choredebt.div.onSecondaryTextColor
 
 fun DivScope.NoHistoryRow() = text(
     text = Res.no_operations_created_yet.ru,
@@ -19,4 +20,6 @@ fun DivScope.NoHistoryRow() = text(
     paddings = edgeInsets(all = 12),
     margins = edgeInsets(all=16),
     border = border(cornerRadius = 16)
+).evaluate(
+    textColor = onSecondaryTextColor(),
 )

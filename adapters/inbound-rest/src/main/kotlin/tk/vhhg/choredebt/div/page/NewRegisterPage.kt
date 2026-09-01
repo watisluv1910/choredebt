@@ -5,6 +5,7 @@ import divkit.dsl.*
 import divkit.dsl.core.expression
 import tk.vhhg.choredebt.div.DefaultColors
 import tk.vhhg.choredebt.div.Res
+import tk.vhhg.choredebt.div.onPrimaryTextColor
 import tk.vhhg.choredebt.div.template.inputField
 import tk.vhhg.choredebt.div.template.wideButton
 
@@ -85,6 +86,8 @@ fun DivScope.regColumn() = column(
             textAlignmentHorizontal = center,
             width = matchParentSize(),
             fontSize = 32,
+        ).evaluate(
+            textColor = onPrimaryTextColor(),
         ),
         inputField(
             id = "reg_username",
@@ -141,6 +144,8 @@ fun DivScope.regColumn() = column(
                     )
                 ),
             ),
+        ).evaluate(
+            textColor = expression("@{already_use ? (onPrimary !: ${DefaultColors.ON_PRIMARY}) : (onSecondary !: ${DefaultColors.ON_SECONDARY})}"),
         ),
         inputField(
             id = "reg_grp_code",
@@ -186,6 +191,8 @@ fun DivScope.regColumn() = column(
                 logId = "login",
                 typed = actionSetState(stateId = "0/auth_flow/login")
             )
+        ).evaluate(
+            textColor = onPrimaryTextColor(),
         )
     )
 )
@@ -243,6 +250,8 @@ fun DivScope.restorePassword() = column(
             textAlignmentHorizontal = center,
             width = matchParentSize(),
             fontSize = 32,
+        ).evaluate(
+            textColor = onPrimaryTextColor(),
         ),
         inputField(
             id = "reg_username",
@@ -303,6 +312,8 @@ fun DivScope.restorePassword() = column(
                 logId = "login",
                 typed = actionSetState(stateId = "0/auth_flow/reg")
             )
+        ).evaluate(
+            textColor = onPrimaryTextColor(),
         ),
         text(
             text = Res.already_have_an_account.ru,
@@ -314,6 +325,8 @@ fun DivScope.restorePassword() = column(
                 logId = "login",
                 typed = actionSetState(stateId = "0/auth_flow/login")
             )
+        ).evaluate(
+            textColor = onPrimaryTextColor(),
         )
     )
 )
@@ -350,6 +363,8 @@ fun DivScope.loginColumn() = column(
             textAlignmentHorizontal = center,
             width = matchParentSize(),
             fontSize = 32,
+        ).evaluate(
+            textColor = onPrimaryTextColor(),
         ),
         inputField(
             id = "reg_username",
@@ -391,6 +406,8 @@ fun DivScope.loginColumn() = column(
                 logId = "login",
                 typed = actionSetState(stateId = "0/auth_flow/reg")
             )
+        ).evaluate(
+            textColor = onPrimaryTextColor(),
         ),
         text(
             text = Res.forgot_password.ru,
@@ -402,6 +419,8 @@ fun DivScope.loginColumn() = column(
                 logId = "login",
                 typed = actionSetState(stateId = "0/auth_flow/restore")
             )
+        ).evaluate(
+            textColor = onPrimaryTextColor(),
         )
     )
 )

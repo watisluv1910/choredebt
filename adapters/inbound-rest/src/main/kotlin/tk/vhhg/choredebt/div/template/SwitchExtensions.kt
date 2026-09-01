@@ -2,6 +2,7 @@ package tk.vhhg.choredebt.div.template
 
 import divkit.dsl.*
 import divkit.dsl.scope.DivScope
+import tk.vhhg.choredebt.div.onPrimaryTextColor
 
 fun DivScope.labeledSwitch(
     leftText: String,
@@ -21,6 +22,8 @@ fun DivScope.labeledSwitch(
             alignmentHorizontal = end,
             width = wrapContentSize(),
             textAlignmentHorizontal = center
+        ).evaluate(
+            textColor = onPrimaryTextColor(),
         ),
         switch(
             isOnVariable = switchVariable,
@@ -34,6 +37,8 @@ fun DivScope.labeledSwitch(
             alignmentHorizontal = start,
             width = wrapContentSize(),
             textAlignmentHorizontal = center
+        ).evaluate(
+            textColor = onPrimaryTextColor(),
         )
     )
 )

@@ -3,6 +3,7 @@ package tk.vhhg.choredebt.div.page
 import divkit.dsl.*
 import divkit.dsl.scope.DivScope
 import tk.vhhg.choredebt.div.Res
+import tk.vhhg.choredebt.div.onPrimaryTextColor
 import tk.vhhg.choredebt.div.template.wideButton
 
 fun DivScope.ErrorPage() = column(
@@ -16,11 +17,15 @@ fun DivScope.ErrorPage() = column(
             fontSize = 36,
             fontWeight = bold,
             textAlignmentHorizontal = center,
+        ).evaluate(
+            textColor = onPrimaryTextColor(),
         ),
         text(
             text = Res.try_later_or_update.ru,
             fontSize = 18,
             textAlignmentHorizontal = center,
+        ).evaluate(
+            textColor = onPrimaryTextColor(),
         ),
         wideButton(
             text = Res.retry.ru,

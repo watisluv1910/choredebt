@@ -2,10 +2,12 @@ package tk.vhhg.choredebt.div.template
 
 import divkit.dsl.*
 import divkit.dsl.core.bind
+import divkit.dsl.core.expression
 import divkit.dsl.core.reference
 import divkit.dsl.scope.DivScope
 import tk.vhhg.choredebt.div.DefaultColors.PRIMARY
 import tk.vhhg.choredebt.div.DefaultColors.SECONDARY
+import tk.vhhg.choredebt.div.onSecondaryTextColor
 import tk.vhhg.choredebt.model.Person
 
 private val memberNameRef = reference<String>("member-name")
@@ -14,7 +16,9 @@ private val selColorRef = reference<Color>("sel-color")
 
 private val memberChoiceTemplate = template("") {
     row(
-        items = text(fontSize = 28).defer(text = memberNameRef).asList(),
+        items = text(fontSize = 28).evaluate(
+            textColor = onSecondaryTextColor(),
+        ).defer(text = memberNameRef).asList(),
         border = border(
             stroke = stroke(width = 2.0).defer(color = selColorRef,)
         )
