@@ -111,7 +111,6 @@ class AuthRepositoryImpl(
     }
 
     override fun refresh(refreshToken: String): Pair<String, String>? {
-        // TODO: add refresh token expiration
         val tokenHash = msgDigest.digest(refreshToken.toByteArray()).let {
             Base64.getEncoder().encodeToString(it)
         }

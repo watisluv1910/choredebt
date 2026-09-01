@@ -69,12 +69,12 @@ class DebtsDivController(
         @RequestHeader("Authorization") authorization: String?,
         @RequestHeader("X-App-Version") appVersion: String,
     ): String {
-        val userId = requireUser(authorization)
         val cmd = DivCommand(body)
+        if (cmd.name == "logout") return logoutCommandPatch()
+        val userId = requireUser(authorization)
         when (cmd.name) {
             "split" -> handleSplit(userId, cmd)
             "each" -> handleEach(userId, cmd)
-            "logout" -> return logoutCommandPatch()
         }
         return emptyCommandPatch()
     }
