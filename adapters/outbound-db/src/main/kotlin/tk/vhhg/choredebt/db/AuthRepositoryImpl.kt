@@ -10,6 +10,7 @@ import tk.vhhg.choredebt.db.entity.RefreshTokenEntity
 import tk.vhhg.choredebt.model.AuthResult
 import tk.vhhg.choredebt.model.GroupId
 import tk.vhhg.choredebt.model.PersonId
+import tk.vhhg.choredebt.model.UsernameRules
 import tk.vhhg.choredebt.port.AuthRepository
 import tk.vhhg.choredebt.port.GroupPasswordRepository
 import tk.vhhg.choredebt.service.RotateGroupCodeService
@@ -51,6 +52,8 @@ class AuthRepositoryImpl(
         password: String,
         groupPassword: String?
     ): AuthResult {
+        if (!UsernameRules.isValid(username)) return AuthResult.InvalidUsername
+
         val person: PersonEntity? = personJpaRepository.findByUsername(username)
         if (person != null) return AuthResult.UsernameTaken
 

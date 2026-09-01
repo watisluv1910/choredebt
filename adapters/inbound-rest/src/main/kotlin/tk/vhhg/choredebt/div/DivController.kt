@@ -82,6 +82,7 @@ class DivController(
         }
         val errorText = when (result) {
             AuthResult.GroupCodeIncorrect -> Res.group_code_incorrect_auth.ru
+            AuthResult.InvalidUsername -> Res.invalid_username.ru
             AuthResult.PasswordIncorrect -> Res.password_incorrect.ru
             is AuthResult.Success -> null
             AuthResult.UsernameDoesNotExist -> Res.username_does_not_exist_auth.ru

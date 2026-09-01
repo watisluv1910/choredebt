@@ -45,17 +45,34 @@ class AuthControllerTest {
         assertEquals(HttpStatus.UNAUTHORIZED, error.statusCode)
         assertEquals("Restore failed", error.reason)
     }
+
+    @Test
+    fun registerReturns400ForInvalidUsername() {
+        val controller = AuthController(
+            RecordingAuthRepository(registerResult = AuthResult.InvalidUsername),
+        )
+
+        val error = assertFailsWith<ResponseStatusException> {
+            controller.register(
+                RegisterRequest(username = "-bad", password = "secret", groupPassword = null),
+            )
+        }
+
+        assertEquals(HttpStatus.BAD_REQUEST, error.statusCode)
+        assertEquals("Invalid username", error.reason)
+    }
 }
 
 private class RecordingAuthRepository(
-    private val restoreResult: AuthResult,
+    private val restoreResult: AuthResult = AuthResult.GroupCodeIncorrect,
+    private val registerResult: AuthResult = AuthResult.UsernameTaken,
 ) : AuthRepository {
     var lastRestoreRequest: RestoreRequest? = null
 
     override fun login(username: String, password: String): AuthResult = error("not used")
 
     override fun register(username: String, password: String, groupPassword: String?): AuthResult =
-        error("not used")
+        registerResult
 
     override fun restorePassword(username: String, newPassword: String, groupPassword: String): AuthResult {
         lastRestoreRequest = RestoreRequest(username, newPassword, groupPassword)

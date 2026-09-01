@@ -85,6 +85,18 @@ class AuthGroupCodeTest(
     }
 
     @Test
+    fun invalidUsernameDoesNotBurnGroupCode() {
+        seedPerson("host", groupId = 1)
+        groupPasswordRepository.insert(GroupId(1), "KEEP2")
+
+        val result = authRepository.register("-bad", "secret", "KEEP2")
+
+        assertEquals(AuthResult.InvalidUsername, result)
+        assertEquals("KEEP2", groupPasswordRepository.findByGroupId(GroupId(1)))
+        assertNull(personJpaRepository.findByUsername("-bad"))
+    }
+
+    @Test
     fun restoreWithUserFromWrongGroupDoesNotRotateCode() {
         seedPerson("alice", groupId = 1)
         seedPerson("bob", groupId = 2)

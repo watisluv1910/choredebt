@@ -37,6 +37,12 @@ class AuthController(
                 it.second
             )
         }
+        if (result == AuthResult.InvalidUsername) {
+            throw ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Invalid username"
+            )
+        }
         throw ResponseStatusException(
             HttpStatus.UNAUTHORIZED,
             "Invalid username or password"

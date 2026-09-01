@@ -79,6 +79,15 @@ class DivControllerPatchTest {
     }
 
     @Test
+    fun invalidUsernameReturnsNotifyPatch() {
+        val auth = RecordingPatchAuthRepository(registerResult = AuthResult.InvalidUsername)
+        val json = controller(auth).patch(null, "lr/lr/r/username/-bad/password/secret/grp/JOIN1", "1.0")
+        val url = mapper.readTree(json).path("patch").path("on_applied_actions")[0].path("url").asString()
+        assertTrue(url.contains("choredebt://notify"))
+        assertTrue(url.contains(Res.invalid_username.ru))
+    }
+
+    @Test
     fun restoreRequiresGroupCode() {
         val auth = RecordingPatchAuthRepository()
         val ex = assertFailsWith<ResponseStatusException> {
