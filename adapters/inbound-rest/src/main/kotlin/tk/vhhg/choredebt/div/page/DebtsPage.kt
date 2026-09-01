@@ -329,12 +329,16 @@ fun DivScope.splitterPage(
             textVariable = "money",
             hint = Res.how_much.ru,
             keyboardType = number
+        ) + inputProps(
+            selectAllOnFocus = true,
         ),
         inputField(
             id = "reason_field",
             textVariable = "reason",
             hint = Res.reason.ru,
-            keyboardType = single_line_text
+            keyboardType = multi_line_text
+        ) + inputProps(
+            selectAllOnFocus = true,
         ),
         container(
             id = "members",
