@@ -34,7 +34,7 @@ fun DivScope.regColumn() = column(
         function(
             name = "empty",
             returnType = boolean,
-            body = "@{len(password) == 0 || len(username) == 0 || already_use && len(grp) == 0}",
+            body = "@{len(trim(password)) == 0 || len(trim(username)) == 0 || already_use && len(trim(grp)) == 0}",
             arguments = listOf(
                 functionArgument(
                     name = "password",
@@ -100,12 +100,16 @@ fun DivScope.regColumn() = column(
             textVariable = "password",
             hint = Res.password.ru,
             fontSize = 24,
+        ) + inputProps(
+            keyboardType = password
         ),
         inputField(
             id = "reg_confirm",
             textVariable = "confirm",
             hint = Res.confirm_password.ru,
             fontSize = 24,
+        ) + inputProps(
+            keyboardType = password
         ),
         text(
             id = "do_already",
@@ -173,7 +177,7 @@ fun DivScope.regColumn() = column(
                 action(
                     logId = "lr",
                     typed = actionDownload().evaluate(
-                        url = expression("lr/lr/r/username/@{encodeUri(username)}/password/@{encodeUri(password)}/grp/@{encodeUri(grp)}"),
+                        url = expression("lr/lr/r/username/@{encodeUri(trim(username))}/password/@{encodeUri(trim(password))}/grp/@{encodeUri(trim(grp))}"),
                     )
                 ).evaluate(
                     isEnabled = expression("@{!empty(password, username, already_use, grp) && password == confirm}")
@@ -201,7 +205,7 @@ fun DivScope.restorePassword() = column(
     functions = listOf(
         function(
             name = "empty",
-            body = "@{len(password) == 0 || len(username) == 0 || len(grp) == 0}",
+            body = "@{len(trim(password)) == 0 || len(trim(username)) == 0 || len(trim(grp)) == 0}",
             returnType = boolean,
             arguments = listOf(
                 functionArgument(
@@ -264,12 +268,16 @@ fun DivScope.restorePassword() = column(
             textVariable = "password",
             hint = Res.new_password.ru,
             fontSize = 24,
+        ) + inputProps(
+            keyboardType = password
         ),
         inputField(
             id = "reg_password_conf",
             textVariable = "confirm",
             hint = Res.confirm_password.ru,
             fontSize = 24,
+        ) + inputProps(
+            keyboardType = password
         ),
         inputField(
             id = "grp_pwd_field",
@@ -283,7 +291,7 @@ fun DivScope.restorePassword() = column(
                 action(
                     logId = "lr",
                     typed = actionDownload().evaluate(
-                        url = expression("lr/lr/s/username/@{encodeUri(username)}/password/@{encodeUri(password)}/grp/@{encodeUri(grp)}"),
+                        url = expression("lr/lr/s/username/@{encodeUri(trim(username))}/password/@{encodeUri(trim(password))}/grp/@{encodeUri(trim(grp))}"),
                     )
                 ).evaluate(
                     isEnabled = expression("@{!empty(password, username, grp) && password == confirm}"),
@@ -377,6 +385,8 @@ fun DivScope.loginColumn() = column(
             textVariable = "password",
             hint = Res.password.ru,
             fontSize = 24,
+        ) + inputProps(
+            keyboardType = password
         ),
         wideButton(
             text = Res.log_in.ru,
@@ -385,14 +395,14 @@ fun DivScope.loginColumn() = column(
                     logId = "conf2",
                     url = url("choredebt://notify?message=${Res.fields_can_not_be_empty.ru}")
                 ).evaluate(
-                    isEnabled = expression("@{len(password) == 0 || len(username) == 0}")
+                    isEnabled = expression("@{len(trim(password)) == 0 || len(trim(username)) == 0}")
                 ),
                 action(
                     logId = "lr", typed = actionDownload().evaluate(
-                        url = expression("lr/lr/l/username/@{encodeUri(username)}/password/@{encodeUri(password)}/grp/@{encodeUri(grp)}")
+                        url = expression("lr/lr/l/username/@{encodeUri(trim(username))}/password/@{encodeUri(trim(password))}/grp/@{encodeUri(trim(grp))}")
                     )
                 ).evaluate(
-                    isEnabled = expression("@{len(password) != 0 && len(username) != 0}")
+                    isEnabled = expression("@{len(trim(password)) != 0 && len(trim(username)) != 0}")
                 )
             )
         ),
