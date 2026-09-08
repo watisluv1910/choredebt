@@ -79,13 +79,9 @@
             if (animation) animation.cancel();
 
             details.style.height = "auto";
-            if (open) {
-                details.open = true;
-            } else {
-                details.open = false;
-            }
+            details.open = !!open;
 
-            var endHeight = details.getBoundingClientRect().height;
+            let endHeight = details.getBoundingClientRect().height;
 
             // Keep the content rendered while the closing height animation runs.
             details.open = true;
@@ -93,7 +89,7 @@
             details.style.overflow = "hidden";
             details.style.willChange = "height";
 
-            var currentAnimation = details.animate(
+            let currentAnimation = details.animate(
                 {
                     height: [startHeight + "px", endHeight + "px"],
                 },
