@@ -15,7 +15,7 @@ USER 10001:10001
 
 EXPOSE 8080
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=45s --retries=3 \
+HEALTHCHECK --interval=15s --timeout=5s --start-period=180s --retries=6 \
     CMD wget -q --spider http://127.0.0.1:8080/ || exit 1
 
 ENTRYPOINT ["java", "-jar", "/app/choredebt.jar"]
