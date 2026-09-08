@@ -136,7 +136,7 @@
                                 <label class="choice-card">
                                     <input type="checkbox" name="members"
                                            th:value="${T(tk.vhhg.choredebt.web.WebFormats).personId(m)}"
-                                           th:checked="${responsibilities[T(tk.vhhg.choredebt.web.WebFormats).choreId(chore)] != null && responsibilities[T(tk.vhhg.choredebt.web.WebFormats).choreId(chore)].contains(T(tk.vhhg.choredebt.web.WebFormats).personId(m))}">
+                                           th:checked="${T(tk.vhhg.choredebt.web.WebFormats).choreHasResponsible(responsibilities, chore, m)}">
                                     <span class="chore-title" th:text="${m.name}"></span>
                                 </label>
                             </li>

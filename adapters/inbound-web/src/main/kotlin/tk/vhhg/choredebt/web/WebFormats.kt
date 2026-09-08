@@ -63,6 +63,19 @@ object WebFormats {
         chore.schedule.period.toDays().coerceAtLeast(1)
 
     /**
+     * Whether `person` is selected as an active responsible for `chore`.
+     *
+     * Kept in Kotlin because Spring EL cannot reliably dispatch `contains`
+     * against Kotlin's specialized empty-set implementation.
+     */
+    @JvmStatic
+    fun choreHasResponsible(
+        responsibilities: Map<Long, Set<Int>>,
+        chore: Chore,
+        person: Person,
+    ): Boolean = responsibilities[chore.id.value]?.contains(person.id.value) == true
+
+    /**
      * Whether any pairwise net is non-zero. Used by Thymeleaf instead of Spring EL
      * collection selection (`balances.?[amount != 0]`), which IntelliJ cannot parse.
      *

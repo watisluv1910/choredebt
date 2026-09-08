@@ -13,6 +13,7 @@ import tk.vhhg.choredebt.model.Person
 import tk.vhhg.choredebt.model.PersonId
 import kotlin.test.Test
 import kotlin.test.assertContains
+import kotlin.test.assertFalse
 
 class ChoreSettingsTemplateTest {
     private val engine: TemplateEngine = SpringTemplateEngine().apply {
@@ -27,7 +28,7 @@ class ChoreSettingsTemplateTest {
     }
 
     @Test
-    fun rendersSelectedResponsibilityUsingLongChoreId() {
+    fun rendersSelectedAndEmptyResponsibilitySets() {
         val member = Person(
             id = PersonId(1),
             name = "Алиса",
@@ -51,9 +52,15 @@ class ChoreSettingsTemplateTest {
             setVariable("responsibilities", mapOf(chore.id.value to setOf(member.id.value)))
         }
 
-        val html = engine.process("chore-settings", context)
+        val selectedHtml = engine.process("chore-settings", context)
 
-        assertContains(html, "value=\"1\"")
-        assertContains(html, "checked=\"checked\"")
+        assertContains(selectedHtml, "value=\"1\"")
+        assertContains(selectedHtml, "checked=\"checked\"")
+
+        context.setVariable("responsibilities", mapOf(chore.id.value to emptySet<Int>()))
+        val emptyHtml = engine.process("chore-settings", context)
+
+        assertContains(emptyHtml, "value=\"1\"")
+        assertFalse(emptyHtml.contains("checked=\"checked\""))
     }
 }
