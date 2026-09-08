@@ -199,7 +199,6 @@ class AuthRepositoryImpl(
         val person =
             refreshTokenJpaRepository.findByTokenHash(tokenHash)?.person
         if (person == null) {
-            println("NULL")
             return null
         }
         refreshTokenJpaRepository.deleteByTokenHash(tokenHash)
@@ -262,16 +261,12 @@ class AuthRepositoryImpl(
             val secret = authProperties.jwtSecret
             val issuer = authProperties.issuer
 
-            println(token)
-            println("$secret, $issuer")
-
             val algorithm = Algorithm.HMAC256(secret)
             val verifier = JWT.require(algorithm)
                 .withIssuer(issuer)
                 .build()
 
             val decodedJWT = verifier.verify(token)
-            println(decodedJWT)
 
             val username = decodedJWT.getClaim("username").asString()
             val personId = decodedJWT.getClaim("personId").asInt()
@@ -281,8 +276,7 @@ class AuthRepositoryImpl(
             }
 
             Pair(username, PersonId(personId))
-        } catch (e: Exception) {
-            println(e.message)
+        } catch (_: Exception) {
             null
         }
     }

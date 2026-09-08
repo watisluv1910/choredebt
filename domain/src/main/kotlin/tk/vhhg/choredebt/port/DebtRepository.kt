@@ -4,6 +4,7 @@ import tk.vhhg.choredebt.model.Balance
 import tk.vhhg.choredebt.model.DebtOperation
 import tk.vhhg.choredebt.model.GroupId
 import tk.vhhg.choredebt.model.HistoryPage
+import tk.vhhg.choredebt.model.HistoryPageFilter
 import tk.vhhg.choredebt.model.OperationType
 import tk.vhhg.choredebt.model.PersonId
 import java.time.Instant
@@ -54,6 +55,27 @@ interface DebtRepository {
         cursor: Long?,
         limit: Int,
     ): HistoryPage
+
+    /**
+     * Load a cursor page of history transactions that satisfy [filter].
+     *
+     * Pagination matches [getHistoryPage]. Implementations that do not
+     * support server-side filtering may ignore [filter] and return the
+     * unfiltered page.
+     *
+     * @param groupId group whose history is requested.
+     * @param cursor  last `transactionId` from the previous page, or `null` for the first page.
+     * @param limit   maximum number of transactions to return.
+     * @param filter  author, participant, and `createdAt` bounds.
+     *
+     * @return page of grouped history plus the next cursor.
+     */
+    fun getFilteredHistoryPage(
+        groupId: GroupId,
+        cursor: Long?,
+        limit: Int,
+        filter: HistoryPageFilter,
+    ): HistoryPage = getHistoryPage(groupId, cursor, limit)
 
     /**
      * Load pairwise balances for every member pair in the group.
@@ -156,5 +178,4 @@ interface DebtRepository {
      * @param groupId       group that owns the transaction.
      */
     fun removeTransaction(transactionId: Long, groupId: GroupId)
-
 }

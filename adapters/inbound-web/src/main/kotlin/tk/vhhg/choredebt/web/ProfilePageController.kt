@@ -14,13 +14,6 @@ import tk.vhhg.choredebt.service.chore.SetPersonActiveForChoresService
 import tk.vhhg.choredebt.service.chore.UpdateGroupChoreSettingsService
 import java.time.Clock
 import java.time.ZoneId
-import kotlin.math.abs
-
-data class TimezoneOption(
-    val id: String,
-    val label: String,
-    val offsetSeconds: Int,
-)
 
 /**
  * Browser profile page: group code, Telegram link code, and group chore settings.
@@ -119,13 +112,13 @@ class ProfilePageController(
      * Save group chore settings and re-render the profile page.
      *
      * Serves `POST /app/profile/settings`. An invalid `timezone`
-     * falls back to `Europe/Moscow`. `reminderHour` is clamped to
+     * (`GMT±HH:MM`) keeps the current offset. `reminderHour` is clamped to
      * `0..23`. `telegramGroupChatId` is trimmed and parsed as a
      * `Long`, or ignored when not numeric. The independently controlled
      * penalty preference is preserved.
      *
      * @param user current browser user.
-     * @param timezone IANA zone id.
+     * @param timezone typed GMT offset such as `GMT+03:00`.
      * @param reminderHour local hour when daily reminders may fire.
      * @param telegramGroupChatId optional Telegram group chat id.
      * @param model Thymeleaf model.
@@ -141,7 +134,9 @@ class ProfilePageController(
         model: Model,
     ): String {
         val current = getGroupChoreSettingsService(user.personId)
-        val zone = runCatching { ZoneId.of(timezone) }.getOrDefault(ZoneId.of("Europe/Moscow"))
+        val zone = GmtOffset.parse(timezone)
+            ?: current?.zoneId
+            ?: ZoneId.of("Europe/Moscow")
         updateGroupChoreSettingsService(
             user.personId,
             GroupChoreSettingsDraft(
@@ -158,8 +153,12 @@ class ProfilePageController(
     private fun fill(user: WebUser, model: Model) {
         model.addAttribute("groupCode", getGroupPasswordService(user.personId))
         model.addAttribute("telegramCode", issueTelegramLinkCodeService.current(user.personId))
-        model.addAttribute("settings", getGroupChoreSettingsService(user.personId))
-        model.addAttribute("timezones", timezoneOptions())
+        val settings = getGroupChoreSettingsService(user.personId)
+        model.addAttribute("settings", settings)
+        model.addAttribute(
+            "timezoneRaw",
+            GmtOffset.format(settings?.zoneId ?: ZoneId.of("Europe/Moscow"), clock.instant()),
+        )
         model.addAttribute(
             "choreActive",
             getPersonChoreStatusesService(user.personId)
@@ -167,27 +166,5 @@ class ProfilePageController(
                 ?.active ?: true,
         )
         model.addAttribute("nav", "/app/profile")
-    }
-
-    private fun timezoneOptions(): List<TimezoneOption> {
-        val now = clock.instant()
-        return ZoneId.getAvailableZoneIds()
-            .map { id ->
-                val offsetSeconds = ZoneId.of(id).rules.getOffset(now).totalSeconds
-                TimezoneOption(
-                    id = id,
-                    label = "${formatGmtOffset(offsetSeconds)} — $id",
-                    offsetSeconds = offsetSeconds,
-                )
-            }
-            .sortedWith(compareBy<TimezoneOption> { it.offsetSeconds }.thenBy { it.id })
-    }
-
-    private fun formatGmtOffset(totalSeconds: Int): String {
-        val absoluteMinutes = abs(totalSeconds) / 60
-        val sign = if (totalSeconds >= 0) "+" else "-"
-        val hours = (absoluteMinutes / 60).toString().padStart(2, '0')
-        val minutes = (absoluteMinutes % 60).toString().padStart(2, '0')
-        return "GMT$sign$hours:$minutes"
     }
 }

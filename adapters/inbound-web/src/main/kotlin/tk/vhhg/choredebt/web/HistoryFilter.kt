@@ -1,6 +1,7 @@
 package tk.vhhg.choredebt.web
 
 import tk.vhhg.choredebt.model.HistoryPage
+import tk.vhhg.choredebt.model.HistoryPageFilter
 import tk.vhhg.choredebt.model.HistoryTransaction
 import tk.vhhg.choredebt.model.PersonId
 import tk.vhhg.choredebt.service.debt.GetHistoryPageService
@@ -61,11 +62,17 @@ data class HistoryFilter(
         return true
     }
 
+    /** Persistence filter for the same author, participant, and time bounds. */
+    fun toPageFilter(): HistoryPageFilter = HistoryPageFilter(
+        authorId = authorId,
+        participantIds = participantIds,
+        from = from,
+        toInclusive = toInclusive,
+    )
+
     companion object {
         /** Same page size as the unfiltered history list. */
         const val PAGE_SIZE = 20
-        private const val SCAN_BATCH = 40
-        private const val MAX_BATCHES = 40
 
         /**
          * Parse query-string fields. Blank or invalid person ids and datetimes
@@ -129,9 +136,12 @@ data class HistoryFilter(
         }
 
         /**
-         * Load one page, scanning extra repository pages when a filter is active.
+         * Load one page of transactions that satisfy [filter].
          *
-         * @param getHistoryPageService unfiltered cursor pager.
+         * Filtering runs in the repository. An inverted date range returns
+         * an empty page.
+         *
+         * @param getHistoryPageService cursor pager.
          * @param personId viewer.
          * @param cursor exclusive `transactionId` cursor, or `null`.
          * @param filter parsed query filters.
@@ -145,30 +155,7 @@ data class HistoryFilter(
             filter: HistoryFilter,
         ): HistoryPage {
             if (filter.dateRangeInvalid) return HistoryPage(emptyList(), null)
-            if (!filter.active) {
-                return getHistoryPageService(personId, cursor, PAGE_SIZE)
-            }
-
-            val items = ArrayList<HistoryTransaction>(PAGE_SIZE)
-            var scan = cursor
-            repeat(MAX_BATCHES) {
-                val page = getHistoryPageService(personId, scan, SCAN_BATCH)
-                if (page.items.isEmpty()) return HistoryPage(items, null)
-                for (tx in page.items) {
-                    if (!filter.matches(tx)) continue
-                    items.add(tx)
-                    if (items.size == PAGE_SIZE) {
-                        val moreAfter =
-                            page.items.last().transactionId != tx.transactionId ||
-                                    page.nextCursor != null
-                        return HistoryPage(items, if (moreAfter) tx.transactionId else null)
-                    }
-                }
-                val next = page.nextCursor ?: return HistoryPage(items, null)
-                scan = next
-            }
-
-            return HistoryPage(items, items.lastOrNull()?.transactionId)
+            return getHistoryPageService(personId, cursor, PAGE_SIZE, filter.toPageFilter())
         }
     }
 }

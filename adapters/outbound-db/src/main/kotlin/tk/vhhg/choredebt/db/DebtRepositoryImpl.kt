@@ -70,21 +70,51 @@ class DebtRepositoryImpl(
         groupId: GroupId,
         cursor: Long?,
         limit: Int,
+    ): HistoryPage = getFilteredHistoryPage(groupId, cursor, limit, HistoryPageFilter.NONE)
+
+    /**
+     * Cursor-paginated history that applies [filter] in SQL.
+     *
+     * Loads `limit + 1` matching transaction ids with
+     * `transactionId < cursor` (or the latest ids when `cursor` is
+     * `null`), then hydrates each id into a [HistoryTransaction].
+     *
+     * @param groupId group whose history is paged.
+     * @param cursor  exclusive upper bound on `transactionId`, or `null` for the first page.
+     * @param limit   maximum number of transactions on this page.
+     * @param filter  author, participant, and `createdAt` bounds.
+     *
+     * @return page of transactions and the next cursor, if any.
+     */
+    override fun getFilteredHistoryPage(
+        groupId: GroupId,
+        cursor: Long?,
+        limit: Int,
+        filter: HistoryPageFilter,
     ): HistoryPage {
+        val participantIds = filter.participantIds.ifEmpty { setOf(-1) }
         val ids = debtJpaRepository.findTransactionIdsForHistory(
             groupId.value,
             cursor,
+            filter.from?.serialize(),
+            filter.toInclusive?.serialize(),
+            filter.authorId,
+            filter.participantIds.isNotEmpty(),
+            participantIds,
             Limit.of(limit + 1),
         )
+
         val hasMore = ids.size > limit
         val keptIds = ids.take(limit)
         if (keptIds.isEmpty()) {
             return HistoryPage(items = emptyList(), nextCursor = null)
         }
+
         val opsByTxId = debtJpaRepository
             .findByGroupIdAndTransactionIdIn(groupId.value, keptIds)
             .map(DebtOperationEntity::toDebtOperation)
             .groupBy { it.transactionId }
+
         val items = keptIds.mapNotNull { txId ->
             val ops = opsByTxId[txId] ?: return@mapNotNull null
             val ordered = ops.sortedBy { it.id }
@@ -96,6 +126,7 @@ class DebtRepositoryImpl(
                 operations = ordered,
             )
         }
+
         val nextCursor = if (hasMore) keptIds.lastOrNull() else null
         return HistoryPage(items = items, nextCursor = nextCursor)
     }

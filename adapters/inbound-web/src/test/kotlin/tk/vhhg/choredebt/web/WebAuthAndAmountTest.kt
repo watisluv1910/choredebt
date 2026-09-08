@@ -255,4 +255,15 @@ class HistoryFilterTest {
         assertNull(filter.from)
         assertNull(filter.toInclusive)
     }
+
+    @Test
+    fun toPageFilterCopiesBounds() {
+        val filter = HistoryFilter.parse("1", "2,3", "01.05.2024 17:30", "01.05.2024 17:30", now = now)
+        val page = filter.toPageFilter()
+        assertEquals(1, page.authorId)
+        assertEquals(setOf(2, 3), page.participantIds)
+        assertEquals(filter.from, page.from)
+        assertEquals(filter.toInclusive, page.toInclusive)
+        assertEquals(true, page.active)
+    }
 }

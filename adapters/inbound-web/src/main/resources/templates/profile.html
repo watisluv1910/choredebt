@@ -87,10 +87,16 @@
           <input type="hidden" name="_csrf" th:value="${csrfToken}">
           <label class="field">
             <span>Часовой пояс</span>
-            <select name="timezone">
-              <option th:each="timezone : ${timezones}" th:value="${timezone.id}"
-                      th:text="${timezone.label}" th:selected="${timezone.id == settings.zoneId.id}"></option>
-            </select>
+            <div class="datetime-shell timezone-offset-shell">
+              <span class="datetime-ghost" aria-hidden="true" th:with="filled=${timezoneRaw} ?: ''">
+                <span class="datetime-ghost-filled" th:if="${!#strings.isEmpty(filled)}" th:text="${filled}"></span>
+                <span class="datetime-ghost-rest"
+                      th:text="${#strings.length(filled) >= 9 ? '' : #strings.substring('GMT+00:00', #strings.length(filled))}">GMT+00:00</span>
+              </span>
+              <input class="timezone-offset" type="text" name="timezone" autocomplete="off" spellcheck="false"
+                     inputmode="text" maxlength="9" aria-label="Часовой пояс, формат GMT±00:00"
+                     th:value="${timezoneRaw}">
+            </div>
           </label>
           <label class="field"><span>Час напоминания</span><input name="reminderHour" type="number" min="0" max="23" th:value="${settings.reminderHour}"></label>
           <label class="field"><span>Telegram chat id группы</span><input name="telegramGroupChatId" th:value="${settings.telegramGroupChatId}"></label>
@@ -103,5 +109,6 @@
   </div>
 </main>
 <th:block th:replace="~{fragments/shell :: theme}"></th:block>
+<script src="/js/profile.js"></script>
 </body>
 </html>

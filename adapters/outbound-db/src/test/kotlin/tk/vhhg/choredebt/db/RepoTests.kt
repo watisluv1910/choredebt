@@ -391,6 +391,84 @@ class RepoTests(
         assert(debtRepo.getHistoryAtAndAfter(start.plusSeconds(2), GroupId(1)).isEmpty())
     }
 
+    @Test
+    fun filteredHistoryPageAppliesAuthorParticipantAndTimeInSql() {
+        val john = personRepo.create("John", 1)
+        val pou = personRepo.create("Pou", 1)
+        val mary = personRepo.create("Mary", 1)
+        val t1 = Instant.parse("2024-05-01T10:00:00Z")
+        val t2 = Instant.parse("2024-05-01T11:00:00Z")
+        val t3 = Instant.parse("2024-05-01T12:00:00Z")
+        val t4 = Instant.parse("2024-05-01T13:00:00Z")
+        fun add(txId: Long, obligor: Person, amount: Long, at: Instant) {
+            debtRepo.addDebt(
+                personId = john.id,
+                obligorId = obligor.id,
+                amount = amount,
+                reason = "tx-$txId",
+                type = OperationType.DEBT,
+                txId = txId,
+                groupId = GroupId(1),
+                createdAt = at,
+            ) ?: fail("addDebt returned null")
+        }
+        add(1, pou, 100L, t1)
+        add(2, pou, -50L, t2)
+        add(3, mary, 200L, t3)
+        add(4, pou, 10L, t4)
+
+        val byJohn = debtRepo.getFilteredHistoryPage(
+            GroupId(1),
+            cursor = null,
+            limit = 20,
+            filter = HistoryPageFilter(authorId = john.id.value),
+        )
+        assertEquals(listOf(4L, 3L, 1L), byJohn.items.map { it.transactionId })
+        assertEquals(null, byJohn.nextCursor)
+
+        val byPouAuthor = debtRepo.getFilteredHistoryPage(
+            GroupId(1),
+            cursor = null,
+            limit = 20,
+            filter = HistoryPageFilter(authorId = pou.id.value),
+        )
+        assertEquals(listOf(2L), byPouAuthor.items.map { it.transactionId })
+
+        val withMary = debtRepo.getFilteredHistoryPage(
+            GroupId(1),
+            cursor = null,
+            limit = 20,
+            filter = HistoryPageFilter(participantIds = setOf(mary.id.value)),
+        )
+        assertEquals(listOf(3L), withMary.items.map { it.transactionId })
+
+        val midday = debtRepo.getFilteredHistoryPage(
+            GroupId(1),
+            cursor = null,
+            limit = 20,
+            filter = HistoryPageFilter(from = t2, toInclusive = t3),
+        )
+        assertEquals(listOf(3L, 2L), midday.items.map { it.transactionId })
+
+        val firstJohnPage = debtRepo.getFilteredHistoryPage(
+            GroupId(1),
+            cursor = null,
+            limit = 2,
+            filter = HistoryPageFilter(authorId = john.id.value),
+        )
+        assertEquals(listOf(4L, 3L), firstJohnPage.items.map { it.transactionId })
+        assertEquals(3L, firstJohnPage.nextCursor)
+
+        val secondJohnPage = debtRepo.getFilteredHistoryPage(
+            GroupId(1),
+            cursor = firstJohnPage.nextCursor,
+            limit = 2,
+            filter = HistoryPageFilter(authorId = john.id.value),
+        )
+        assertEquals(listOf(1L), secondJohnPage.items.map { it.transactionId })
+        assertEquals(null, secondJohnPage.nextCursor)
+    }
+
 
     @Test
     fun doesNotAllowNonExistentIdsAndRollsBackCorrectly() {

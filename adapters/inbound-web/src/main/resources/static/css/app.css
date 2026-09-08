@@ -562,8 +562,14 @@ h1 {
     background: var(--solid-surface);
 }
 
+.field .datetime-shell {
+    display: grid;
+    margin-bottom: 0;
+}
+
 .datetime-ghost,
-.datetime-shell .history-datetime {
+.datetime-shell .history-datetime,
+.datetime-shell .timezone-offset {
     grid-area: 1 / 1;
     box-sizing: border-box;
     width: 100%;
@@ -594,7 +600,8 @@ h1 {
     color: var(--muted);
 }
 
-.datetime-shell .history-datetime {
+.datetime-shell .history-datetime,
+.datetime-shell .timezone-offset {
     position: relative;
     z-index: 1;
     background: transparent;
@@ -1108,6 +1115,10 @@ h1 {
 .field textarea:focus {
     border-color: var(--primary);
     box-shadow: 0 0 0 4px var(--primary-soft);
+}
+
+.field .datetime-shell input {
+    background: transparent;
 }
 
 .field-check {
