@@ -97,22 +97,56 @@ bash scripts/chores/clear-ui-test-data.sh <signed-in-person-id>
 ## Import from chore-bot
 
 Import the legacy chore-bot SQLite catalog, responsibilities, and event history
-into an existing ChoreDebt group. The default run is read-only:
+into an existing ChoreDebt group. On a production Compose server the script
+automatically uses the root `.env` and the Compose project declared in
+`docker-compose.yml`; neither `psql` nor `--env-file` is required on the host.
+Install the `sqlite3` command and start ChoreDebt first:
+
+```bash
+docker compose up -d --wait
+docker compose exec postgres sh -c \
+  'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "select group_id, count(*) as people from persons group by group_id order by group_id;"'
+```
+
+Every legacy person referenced by a responsibility or event must already have
+a matching account in the target ChoreDebt group. Keep `BOT_TOKEN` disabled in
+ChoreDebt while the legacy bot owns Telegram polling.
+
+The default import run is read-only and may be performed while chore-bot is
+still running because the script takes a consistent SQLite snapshot:
 
 ```bash
 bash scripts/migration/import-chore-bot.sh \
-  --sqlite /path/to/chores.db \
+  --sqlite /path/to/chore-bot/chores.db \
   --group-id <choredebt-group-id>
 ```
 
-Review the printed person mapping and row counts, then explicitly apply it:
+Review the person mapping, chore mapping, and row counts. Before the final
+import, stop every legacy process that can write to `chores.db`, rerun the dry
+run, and then apply while those legacy processes remain stopped. Stopping the
+ChoreDebt application during this short window also prevents its scheduler or
+users from changing the target data:
 
 ```bash
+docker compose stop choredebt
+
 bash scripts/migration/import-chore-bot.sh \
-  --sqlite /path/to/chores.db \
+  --sqlite /path/to/chore-bot/chores.db \
+  --group-id <choredebt-group-id>
+
+bash scripts/migration/import-chore-bot.sh \
+  --sqlite /path/to/chore-bot/chores.db \
   --group-id <choredebt-group-id> \
   --apply
+
+docker compose up -d --wait choredebt
 ```
+
+The interactive run requires typing `APPLY <choredebt-group-id>`. Use
+`--discard-punishment` only after separately accounting for the reported
+legacy punishment accumulators. Use `--skip-conflicts` only after verifying
+that skipping an existing chore and all its responsibilities/events is
+intentional.
 
 The import takes a consistent SQLite snapshot and only inserts new `chores`,
 `chore_responsibilities`, and `chore_events` rows. It never updates or deletes
@@ -128,7 +162,9 @@ target; `--discard-punishment` is an explicit acknowledgement after those
 values have been handled separately.
 
 For a non-Compose target, set `CHOREDEBT_DATABASE_URL` and ensure `psql` is
-installed. Use `--yes` with `--apply` only in non-interactive automation.
+installed. Pass `--env-file .env.local` and
+`CHOREDEBT_COMPOSE_PROJECT=choredebt-local` for the Gradle-managed local
+database. Use `--yes` with `--apply` only in non-interactive automation.
 
 ## Cutover
 

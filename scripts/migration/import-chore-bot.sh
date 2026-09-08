@@ -6,7 +6,7 @@ sql_file="$root_dir/scripts/migration/import-chore-bot.sql"
 
 source_db=""
 target_group_id=""
-env_file="$root_dir/.env.local"
+env_file=""
 apply=false
 assume_yes=false
 skip_conflicts=false
@@ -18,7 +18,7 @@ Usage:
   bash scripts/migration/import-chore-bot.sh \
     --sqlite /path/to/chores.db \
     --group-id CHOREDEBT_GROUP_ID \
-    [--env-file /path/to/.env.local] \
+    [--env-file /path/to/.env] \
     [--skip-conflicts] [--discard-punishment] [--apply] [--yes]
 
 The default is a read-only dry run. It validates the SQLite database, prints
@@ -27,7 +27,7 @@ changes.
 
 Target connection:
   - Set CHOREDEBT_DATABASE_URL to use a locally installed psql directly; or
-  - Leave it unset to use the project's Docker Compose PostgreSQL service and
+  - Leave it unset to use the running Docker Compose PostgreSQL service and
     DB_USER/DB_NAME from --env-file.
   - CHOREDEBT_DB_NAME and CHOREDEBT_COMPOSE_PROJECT may override the Compose
     database and project names without changing the env file.
@@ -35,7 +35,8 @@ Target connection:
 Options:
   --sqlite PATH       Legacy chore-bot SQLite database
   --group-id ID       Existing ChoreDebt group receiving imported chores
-  --env-file PATH     Compose environment file (default: .env.local)
+  --env-file PATH     Compose environment file (default: .env, with
+                      .env.local as a development fallback)
   --skip-conflicts    Skip legacy chores whose generated code already exists;
                       their responsibilities and events are skipped as well
   --discard-punishment
@@ -45,6 +46,64 @@ Options:
   --yes               Skip the interactive confirmation required by --apply
   -h, --help          Show this help
 EOF
+}
+
+dotenv_value() {
+  local file="$1"
+  local wanted_key="$2"
+  local line key value
+
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%$'\r'}"
+    line="${line#"${line%%[![:space:]]*}"}"
+    [[ -n "$line" && "${line:0:1}" != "#" && "$line" == *"="* ]] || continue
+    if [[ "$line" == export\ * ]]; then
+      line="${line#export }"
+    fi
+
+    key="${line%%=*}"
+    key="${key%"${key##*[![:space:]]}"}"
+    [[ "$key" == "$wanted_key" ]] || continue
+
+    value="${line#*=}"
+    value="${value#"${value%%[![:space:]]*}"}"
+    value="${value%"${value##*[![:space:]]}"}"
+    if (( ${#value} >= 2 )) &&
+      { [[ "${value:0:1}" == '"' && "${value: -1}" == '"' ]] ||
+        [[ "${value:0:1}" == "'" && "${value: -1}" == "'" ]]; }; then
+      value="${value:1:${#value}-2}"
+    fi
+    printf '%s' "$value"
+    return 0
+  done < "$file"
+
+  return 1
+}
+
+load_connection_setting() {
+  local key="$1"
+  local value
+  printenv "$key" >/dev/null 2>&1 && return
+
+  if value="$(dotenv_value "$env_file" "$key")"; then
+    :
+  elif [[ "$env_file" != "$root_dir/.env" && -f "$root_dir/.env" ]] &&
+    value="$(dotenv_value "$root_dir/.env" "$key")"; then
+    :
+  else
+    return 0
+  fi
+
+  if [[ "$key" == "DOCKER" || "$key" == "DOCKER_HOST" || "$key" == "DOCKER_CONFIG" ]]; then
+    value="${value//\$\{HOME\}/$HOME}"
+    value="${value//\$HOME/$HOME}"
+    if [[ "$value" == "~" || "$value" == "~/"* ]]; then
+      value="$HOME${value:1}"
+    fi
+  fi
+
+  printf -v "$key" '%s' "$value"
+  export "$key"
 }
 
 while (($# > 0)); do
@@ -99,6 +158,14 @@ done
 [[ -f "$sql_file" ]] || { echo "Migration SQL not found: $sql_file" >&2; exit 2; }
 command -v sqlite3 >/dev/null ||
   { echo "sqlite3 is required but was not found in PATH" >&2; exit 2; }
+
+if [[ -z "$env_file" ]]; then
+  if [[ -f "$root_dir/.env" ]]; then
+    env_file="$root_dir/.env"
+  else
+    env_file="$root_dir/.env.local"
+  fi
+fi
 
 if [[ "$apply" == true && "$assume_yes" != true ]]; then
   if [[ ! -t 0 ]]; then
@@ -215,11 +282,17 @@ sqlite_export "$tmp_dir/events.tsv" \
   "SELECT id, chore_id, person_id, date, late FROM Events ORDER BY id;"
 
 if [[ -f "$env_file" ]]; then
-  set -a
-  # shellcheck disable=SC1090
-  source "$env_file"
-  [[ -f "$root_dir/.env" ]] && source "$root_dir/.env"
-  set +a
+  for key in \
+    CHOREDEBT_DATABASE_URL \
+    CHOREDEBT_DB_NAME \
+    CHOREDEBT_COMPOSE_PROJECT \
+    DB_USER \
+    DB_NAME \
+    DOCKER \
+    DOCKER_HOST \
+    DOCKER_CONFIG; do
+    load_connection_setting "$key"
+  done
 elif [[ -z "${CHOREDEBT_DATABASE_URL:-}" ]]; then
   echo "Target env file not found and CHOREDEBT_DATABASE_URL is unset: $env_file" >&2
   exit 2
@@ -234,19 +307,46 @@ else
   : "${DB_USER:?DB_USER is required in $env_file}"
   : "${DB_NAME:?DB_NAME is required in $env_file}"
   target_db_name="${CHOREDEBT_DB_NAME:-$DB_NAME}"
-  compose_project="${CHOREDEBT_COMPOSE_PROJECT:-choredebt-local}"
   docker_bin="${DOCKER:-docker}"
   command -v "$docker_bin" >/dev/null ||
     { echo "Docker CLI not found: $docker_bin" >&2; exit 2; }
-  psql_command=(
-    "$docker_bin" compose
-    -p "$compose_project"
+
+  compose_command=("$docker_bin" compose)
+  if [[ -n "${CHOREDEBT_COMPOSE_PROJECT:-}" ]]; then
+    compose_command+=(-p "$CHOREDEBT_COMPOSE_PROJECT")
+  fi
+  compose_command+=(
     --env-file "$env_file"
     -f "$root_dir/docker-compose.yml"
+  )
+
+  postgres_container="$("${compose_command[@]}" ps -q postgres)"
+  if [[ -z "$postgres_container" ]]; then
+    echo "The Docker Compose postgres service is not running." >&2
+    echo "Start it with: docker compose up -d --wait" >&2
+    exit 2
+  fi
+
+  postgres_health="$(
+    "$docker_bin" inspect \
+      --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' \
+      "$postgres_container"
+  )"
+  if [[ "$postgres_health" != "healthy" && "$postgres_health" != "running" ]]; then
+    echo "The Docker Compose postgres service is not ready (status: $postgres_health)." >&2
+    echo "Wait for it with: docker compose up -d --wait" >&2
+    exit 2
+  fi
+
+  psql_command=(
+    "${compose_command[@]}"
     exec -T postgres
     psql -X -U "$DB_USER" -d "$target_db_name"
   )
   target_description="Docker Compose database $target_db_name"
+  if [[ -n "${CHOREDEBT_COMPOSE_PROJECT:-}" ]]; then
+    target_description+=" (project $CHOREDEBT_COMPOSE_PROJECT)"
+  fi
 fi
 
 echo "Legacy source: $source_db"
