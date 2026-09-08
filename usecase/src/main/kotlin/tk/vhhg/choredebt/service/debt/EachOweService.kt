@@ -11,6 +11,15 @@ import tk.vhhg.choredebt.service.notifyGroupDebtsChanged
 import java.time.Instant
 import kotlin.math.sign
 
+/**
+ * Application service that records directed obligations from one payer to each selected member.
+ *
+ * Persists [DebtOperation]s inside a single transaction id, classifying each as
+ * [OperationType.DEBT] or [OperationType.RETURN] from the current pair balance.
+ * When a payment crosses zero, a closing return and a new debt are both stored.
+ * Live-update listeners are notified only after a successful commit.
+ *
+ */
 @Service
 class EachOweService(
     private val debtRepository: DebtRepository,
@@ -18,6 +27,24 @@ class EachOweService(
     private val liveUpdates: GroupDebtsChangedPort = NoOpGroupDebtsChangedPort,
 ) {
 
+    /**
+     * Record directed obligations from `personId` to each id in `obligors`.
+     *
+     * Each selected counterpart owes the actor `amount` (or the actor owes
+     * them, when `amount` is negative). If the pair already has a balance
+     * in the opposite direction, the new charge is a write-off ([OperationType.RETURN])
+     * rather than an added debt. Skips the payer when they appear in `obligors`.
+     * A zero `amount` returns an empty [Transaction] without persisting.
+     * If any insert fails, the whole transaction id is removed and this method
+     * returns `null`.
+     *
+     * @param personId person creating the debt.
+     * @param obligors counterparts who should owe (or be owed, when `amount` is negative).
+     * @param amount   signed amount in cents applied to each counterpart.
+     * @param reason   free-text reason stored on every operation.
+     *
+     * @return created transaction, or `null` if the actor has no group or persistence rolled back.
+     */
     @Transactional
     operator fun invoke(
         personId: PersonId,
@@ -34,13 +61,14 @@ class EachOweService(
         for (obligorId in obligors) {
             if (personId == obligorId) continue
             val minmax = minOf(personId, obligorId) to maxOf(personId, obligorId)
-            val balance = balances[minmax] ?: 0
-            val amount = if (personId < obligorId) amount else -amount
-            if (balance == 0L || balance.sign == amount.sign) {
+            val balance = balances[minmax.first.value to minmax.second.value] ?: 0L
+            // Selected counterpart owes the actor; sign follows the ordered pair in storage.
+            val signedAmount = storageAmount(personId, obligorId, amount)
+            if (balance == 0L || balance.sign == signedAmount.sign) {
                 result += debtRepository.addDebt(
                     minmax.first,
                     minmax.second,
-                    amount,
+                    signedAmount,
                     reason,
                     OperationType.DEBT,
                     txId,
@@ -49,12 +77,12 @@ class EachOweService(
                 ) ?: return rollback(txId, groupId)
                 continue
             }
-            val newBalance = balance + amount
+            val newBalance = balance + signedAmount
             if (newBalance == 0L || newBalance.sign == balance.sign) {
                 result += debtRepository.addDebt(
                     minmax.first,
                     minmax.second,
-                    amount,
+                    signedAmount,
                     reason,
                     OperationType.RETURN,
                     txId,
@@ -91,15 +119,23 @@ class EachOweService(
         return Transaction(obligors.size, amount*obligors.size, amount, result)
     }
 
+    /**
+     * Signed cents for “`counterpart` owes `actor` `amount`”.
+     *
+     * Storage keeps `person1.id < person2.id`. Positive means person2 owes
+     * person1, so the sign flips when the actor is the higher id.
+     *
+     */
+    private fun storageAmount(actor: PersonId, counterpart: PersonId, amount: Long): Long =
+        if (actor < counterpart) amount else -amount
+
     private fun collectBalances(
         personId: PersonId,
         groupId: GroupId
-    ): Map<Pair<PersonId, PersonId>, Long> =
+    ): Map<Pair<Int, Int>, Long> =
         debtRepository.getGroupBalance(personId, groupId)
-            .fold(mutableMapOf()) { acc, (person1, person2, amount) ->
-                acc[person1.id to person2.id] = amount
-                acc
-            }
+            .groupingBy { it.person1.id.value to it.person2.id.value }
+            .fold(0L) { acc, balance -> acc + balance.amount }
 
     private fun rollback(txId: Long, groupId: GroupId): Transaction? {
         debtRepository.removeTransaction(txId, groupId)

@@ -1,17 +1,18 @@
+/**
+ * DivKit debts screen: balance list (`DebtsCard`) and split / each pager (`SplitterWidget`).
+ */
 package tk.vhhg.choredebt.div.page
 
 import divkit.dsl.*
 import divkit.dsl.core.expression
 import divkit.dsl.scope.DivScope
-import tk.vhhg.choredebt.div.DefaultColors
 import tk.vhhg.choredebt.div.DefaultColors.PRIMARY
 import tk.vhhg.choredebt.div.DefaultColors.SECONDARY
 import tk.vhhg.choredebt.div.Res
+import tk.vhhg.choredebt.div.divUrl
 import tk.vhhg.choredebt.div.onPrimaryTextColor
 import tk.vhhg.choredebt.div.onSecondaryTextColor
 import tk.vhhg.choredebt.div.template.inputField
-import tk.vhhg.choredebt.div.template.numberField
-import tk.vhhg.choredebt.div.template.textFieldWithHint
 import tk.vhhg.choredebt.div.template.wideButton
 import tk.vhhg.choredebt.model.Balance
 import tk.vhhg.choredebt.model.Gender
@@ -24,8 +25,12 @@ internal data class DebtRow(val text: String, val amount: Long)
 private const val CENTS_IN_UNIT = 100
 
 /**
- * Same wording as Telegram [MessageFormatter.balance]:
+ * Same wording as Telegram `MessageFormatter.balance`:
  * `{debtor} должен/должна {creditor.dative} {N,NN}`.
+ *
+ * @param balance pairwise net in cents
+ *
+ * @return Russian balance line
  */
 internal fun formatBalanceLine(balance: Balance): String {
     val p1 = balance.person1
@@ -47,13 +52,19 @@ private fun formatBalanceAmount(amount: Long): String =
 
 /**
  * Splits pairwise net balances relative to the current user into:
+ *
  * - shown (type 1): debts the user owes;
  * - hidden (types 2 + 3): debts owed to the user, and debts between other members.
  *
  * `Balance(person1, person2, amount)` with `person1.id < person2.id` and
  * **positive `amount` meaning `person2` owes `person1`** (verified against
- * `DebtRepositoryImpl.sortWithPersonFirst`, which sorts a positive amount with the current user as
- * `person2` first — i.e. the user is the debtor).
+ * `DebtRepositoryImpl.sortWithPersonFirst`, which sorts a positive amount with the current
+ * user as `person2` first — i.e. the user is the debtor).
+ *
+ * @param userId viewer
+ * @param balances pairwise nets
+ *
+ * @return shown rows, then hidden rows
  */
 internal fun classifyDebts(
     userId: PersonId,
@@ -102,6 +113,18 @@ internal fun classifyDebts(
 //    ),
 //)
 
+/**
+ * Balances card: opaque buttons for debts the user owes, faded buttons for other nets.
+ *
+ * Tapping a shown row copies the amount into variable `money` and to the clipboard, then
+ * `choredebt://notify`. Hidden rows only copy and notify. An empty list shows
+ * [tk.vhhg.choredebt.div.Res.no_debts].
+ *
+ * @param userId viewer
+ * @param balances pairwise nets
+ *
+ * @return DivKit column
+ */
 internal fun DivScope.DebtsCard(
     userId: PersonId,
     balances: List<Balance>,
@@ -284,9 +307,17 @@ internal fun DivScope.DebtsCard(
 //    )
 //}
 
-/** Split widget: amount, reason, and every group member with a checkbox (`switch`). */
+/**
+ * Split / each pager: amount, reason, and every group member as a toggle row.
+ *
+ * Pages call [splitterPage] with command names `split` and `each`
+ * (`POST /div/command`).
+ *
+ * @param members group people
+ *
+ * @return pager
+ */
 internal fun DivScope.SplitterWidget(
-    userId: PersonId,
     members: List<Person>,
 ): Div = pager(
     id = "pagerId",
@@ -300,6 +331,15 @@ internal fun DivScope.SplitterWidget(
     ),
 )
 
+/**
+ * One split or each page: amount (`money`), reason, member toggles, submit.
+ *
+ * @param title page heading ([tk.vhhg.choredebt.div.Res.split] / `each`)
+ * @param members group people
+ * @param command `split` or `each` ([tk.vhhg.choredebt.div.DivCommand] name)
+ *
+ * @return page container
+ */
 fun DivScope.splitterPage(
     title: String,
     members: List<Person>,
@@ -401,7 +441,15 @@ fun DivScope.splitterPage(
 
 
 
-/** Download URL in `DivCommand` path form: `split/amount/.../reason/.../names/...`. */
+/**
+ * Download URL in [tk.vhhg.choredebt.div.DivCommand] path form:
+ * `split/amount/.../reason/.../names/...` or `each/...`.
+ *
+ * @param command `split` or `each`
+ * @param members selected names are concatenated from `sel_<id>` variables
+ *
+ * @return DivKit download action posted to `POST /div/command`
+ */
 private fun DivScope.splitSubmitAction(command: String, members: List<Person>): Action {
     val names = members.joinToString("") { person ->
         "@{encodeUri(sel_${person.id.value} ? '${person.name},' : '')}"
@@ -422,7 +470,12 @@ private fun DivScope.copyAmountAction(amountStr: String): Action = action(
     )
 )
 
+/**
+ * Clipboard confirmation via `choredebt://notify`.
+ *
+ * @return DivKit action
+ */
 private fun DivScope.copiedToastAction(): Action = action(
     logId = "copied_toast",
-    url = url("choredebt://notify?message=${Res.copied_to_clipboard.ru}"),
+    url = divUrl("choredebt://notify?message=${Res.copied_to_clipboard.ru}"),
 )

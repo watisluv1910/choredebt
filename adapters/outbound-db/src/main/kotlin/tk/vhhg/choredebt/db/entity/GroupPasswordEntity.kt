@@ -1,3 +1,5 @@
+@file:Suppress("JpaDataSourceORMInspection")
+
 package tk.vhhg.choredebt.db.entity
 
 import jakarta.persistence.Column
@@ -8,6 +10,13 @@ import jakarta.persistence.Id
 import jakarta.persistence.SequenceGenerator
 import jakarta.persistence.Table
 
+/**
+ * JPA row on `group_passwords`: plaintext join code for a household group.
+ *
+ * There is no dedicated domain type; [tk.vhhg.choredebt.port.GroupPasswordRepository]
+ * exposes `groupId` and the password string.
+ *
+ */
 @Entity
 @Table(name = "group_passwords")
 class GroupPasswordEntity(

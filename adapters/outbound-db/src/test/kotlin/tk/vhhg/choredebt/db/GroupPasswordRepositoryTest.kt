@@ -1,33 +1,27 @@
 package tk.vhhg.choredebt.db
 
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest
-import org.springframework.boot.persistence.autoconfigure.EntityScan
 import org.springframework.context.annotation.Import
-import org.springframework.data.jpa.repository.config.EnableJpaRepositories
-import org.springframework.test.context.TestPropertySource
 import org.springframework.transaction.annotation.Transactional
 import tk.vhhg.choredebt.db.entity.PersonEntity
 import tk.vhhg.choredebt.model.GroupId
 import tk.vhhg.choredebt.model.PersonId
 import tk.vhhg.choredebt.port.GroupPasswordRepository
 import tk.vhhg.choredebt.port.PersonRepository
+import tk.vhhg.choredebt.testsupport.PostgresDataJpaTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
-@DataJpaTest
-@EntityScan
-@EnableJpaRepositories
-@TestPropertySource(properties = ["spring.flyway.enabled=false"])
 @Import(GroupPasswordRepositoryImpl::class, PersonRepositoryImpl::class)
+@Suppress("SpringJavaInjectionPointsAutowiringInspection")
 class GroupPasswordRepositoryTest(
     @Autowired val groupPasswordRepo: GroupPasswordRepository,
     @Autowired val personRepo: PersonRepository,
     @Autowired val personJpaRepository: PersonJpaRepository,
-) {
+) : PostgresDataJpaTest() {
 
     @Test
     fun lazyCreateUsesNewAlphabet() {

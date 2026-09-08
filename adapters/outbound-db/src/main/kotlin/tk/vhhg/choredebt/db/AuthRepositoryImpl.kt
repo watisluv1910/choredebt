@@ -18,6 +18,14 @@ import java.security.MessageDigest
 import java.time.Instant
 import java.util.Base64
 
+/**
+ * JPA implementation of [AuthRepository].
+ *
+ * Passwords are hashed with Argon2. Access and refresh JWTs are HMAC-256 signed
+ * using [AuthProperties]. Only a SHA-256/Base64 digest of the refresh token
+ * is stored on [RefreshTokenEntity].
+ *
+ */
 @Repository
 class AuthRepositoryImpl(
     private val personJpaRepository: PersonJpaRepository,
@@ -32,6 +40,15 @@ class AuthRepositoryImpl(
 
     private val msgDigest = MessageDigest.getInstance("SHA-256")
 
+    /**
+     * Authenticate an existing user and issue a new token pair.
+     *
+     * @param username login name looked up on [PersonEntity].
+     * @param password plaintext password checked against the stored Argon2 hash.
+     *
+     * @return [AuthResult.Success] with `(access, refresh)`,
+     * [AuthResult.UsernameDoesNotExist], or [AuthResult.PasswordIncorrect].
+     */
     override fun login(
         username: String,
         password: String
@@ -46,6 +63,22 @@ class AuthRepositoryImpl(
         return AuthResult.Success(pair)
     }
 
+    /**
+     * Create a person, optionally joining an existing group, and issue tokens.
+     *
+     * When `groupPassword` is `null`, the new person is placed in a
+     * fresh group id from [GroupPasswordJpaRepository.findNextId].
+     * When it is present, the person joins that group and
+     * [RotateGroupCodeService] runs with `refreshSplitter = true`.
+     *
+     * @param username      new login; must match [UsernameRules].
+     * @param password      plaintext password to Argon2-hash.
+     * @param groupPassword existing group join code, or `null` to start a new group.
+     *
+     * @return [AuthResult.Success] or a validation failure
+     * ([AuthResult.InvalidUsername], [AuthResult.UsernameTaken],
+     * [AuthResult.GroupCodeIncorrect]).
+     */
     @Transactional
     override fun register(
         username: String,
@@ -80,6 +113,19 @@ class AuthRepositoryImpl(
         return AuthResult.Success(pair)
     }
 
+    /**
+     * Replace a password after proving membership with the current group join code.
+     *
+     * On success the group code is rotated with `refreshSplitter = false`
+     * and a new token pair is issued.
+     *
+     * @param username      account to update.
+     * @param newPassword   plaintext replacement password.
+     * @param groupPassword current join code; must belong to the same group as `username`.
+     *
+     * @return [AuthResult.Success], [AuthResult.GroupCodeIncorrect],
+     * or [AuthResult.UsernameDoesNotExist].
+     */
     @Transactional
     override fun restorePassword(
         username: String,
@@ -102,6 +148,8 @@ class AuthRepositoryImpl(
                 passwordHash = bcrypt.encode(newPassword)!!,
                 groupId = person.groupId,
                 gender = person.gender,
+                telegramUserId = person.telegramUserId,
+                telegramUsername = person.telegramUsername,
             )
         )
         rotateGroupCodeService(groupId, refreshSplitter = false)
@@ -110,6 +158,16 @@ class AuthRepositoryImpl(
         return AuthResult.Success(pair)
     }
 
+    /**
+     * Rotate an access/refresh pair from a still-valid refresh token.
+     *
+     * The incoming token is hashed (SHA-256, Base64) and looked up; the matching
+     * row is deleted before a new pair is issued and persisted.
+     *
+     * @param refreshToken plaintext refresh JWT from the client.
+     *
+     * @return new `(access, refresh)` pair, or `null` if the hash is unknown.
+     */
     override fun refresh(refreshToken: String): Pair<String, String>? {
         val tokenHash = msgDigest.digest(refreshToken.toByteArray()).let {
             Base64.getEncoder().encodeToString(it)
@@ -168,6 +226,13 @@ class AuthRepositoryImpl(
         return Pair(accessToken, refreshToken)
     }
 
+    /**
+     * Verify a JWT and read `username` / `personId` claims.
+     *
+     * @param token access or refresh JWT signed with [AuthProperties.jwtSecret].
+     *
+     * @return claim pair, or `null` if verification fails or a claim is missing.
+     */
     override fun extractUsernameAndPersonId(token: String): Pair<String, PersonId>? {
         return try {
             val secret = authProperties.jwtSecret

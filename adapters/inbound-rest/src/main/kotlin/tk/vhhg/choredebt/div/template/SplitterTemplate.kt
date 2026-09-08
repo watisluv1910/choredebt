@@ -1,3 +1,11 @@
+/**
+ * Former DivKit `splitter` template; the body is commented out.
+ *
+ * Live split / each UI is `SplitterWidget` in `DebtsPage.kt`, posting
+ * `split` / `each` to `POST /div/command`.
+ */
+package tk.vhhg.choredebt.div.template
+
 //package tk.vhhg.choredebt.div.template
 //
 //import divkit.dsl.*

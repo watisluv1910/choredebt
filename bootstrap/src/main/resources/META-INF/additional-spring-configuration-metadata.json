@@ -1,0 +1,10 @@
+{
+  "properties": [
+    {
+      "name": "chore.legacy-punish-http",
+      "type": "java.lang.Boolean",
+      "description": "When true, register the legacy POST /punish endpoint.",
+      "defaultValue": false
+    }
+  ]
+}

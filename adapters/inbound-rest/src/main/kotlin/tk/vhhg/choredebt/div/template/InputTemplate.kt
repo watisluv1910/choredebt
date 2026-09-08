@@ -1,9 +1,13 @@
+/**
+ * Generic white rounded input template `input-field` (id, hint, keyboard, font size).
+ */
 package tk.vhhg.choredebt.div.template
 
 import divkit.dsl.*
 import divkit.dsl.core.bind
 import divkit.dsl.core.reference
 import divkit.dsl.scope.DivScope
+import tk.vhhg.choredebt.div.divColor
 
 private val textVariableRef = reference<String>("number-text-variable")
 private val hintRef = reference<String>("number-hint-ref")
@@ -16,7 +20,7 @@ private val fontSizeRef = reference<Int>("font-size")
 
 private val inputTemplate = template("input-field") {
     input(
-        background = listOf(solidBackground(color=color("#FFFFFF"))),
+        background = listOf(solidBackground(color=divColor("#FFFFFF"))),
         border = border(cornerRadius = 16),
         alignmentHorizontal = center,
         width = matchParentSize(),

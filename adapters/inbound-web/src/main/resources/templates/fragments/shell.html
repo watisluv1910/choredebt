@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<head th:fragment="head">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta id="theme-color" name="theme-color" content="#f8f7fb">
+    <meta name="csrf-token" th:content="${csrfToken}">
+    <title>ChoreDebt</title>
+    <script>
+        try {
+            var saved = localStorage.getItem("choredebt-theme") || localStorage.getItem("chore-bot-theme");
+            if (saved === "light" || saved === "pink" || saved === "dark") {
+                document.documentElement.dataset.theme = saved;
+            }
+        } catch (_) {
+        }
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!--suppress HtmlUnknownTarget, HtmlLibraryLocalLibExpected -->
+    <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
+    <link rel="stylesheet" href="/css/app.css">
+    <script>
+        document.addEventListener("htmx:configRequest", function (e) {
+            var meta = document.querySelector("meta[name=csrf-token]");
+            if (meta) e.detail.headers["X-XSRF-TOKEN"] = meta.content;
+        });
+    </script>
+</head>
+<body>
+<header class="hero" th:fragment="header" th:if="${currentUser != null}">
+    <div class="brand">
+        <div class="brand-mark" aria-hidden="true" th:switch="${true}">
+            <span th:case="${#strings.startsWith(nav, '/app/leaderboard')}">🏆</span>
+            <span th:case="${#strings.startsWith(nav, '/app/history')}">📜</span>
+            <span th:case="${#strings.startsWith(nav, '/app/profile')}">👤</span>
+            <span th:case="${#strings.startsWith(nav, '/app/chores/settings')}">⚙️</span>
+            <span th:case="${#strings.startsWith(nav, '/app/chores')}">✨</span>
+            <span th:case="*">💸</span>
+        </div>
+        <div th:switch="${true}">
+            <th:block th:case="${#strings.startsWith(nav, '/app/leaderboard')}">
+                <p class="eyebrow">Наш дом</p>
+                <h1>Рейтинг</h1>
+            </th:block>
+            <th:block th:case="${#strings.startsWith(nav, '/app/history')}">
+                <p class="eyebrow">Наш дом</p>
+                <h1>История операций</h1>
+            </th:block>
+            <th:block th:case="${#strings.startsWith(nav, '/app/profile')}">
+                <p class="eyebrow">Наш дом</p>
+                <h1>Профиль</h1>
+            </th:block>
+            <th:block th:case="${#strings.startsWith(nav, '/app/chores/settings')}">
+                <p class="eyebrow">Наш дом</p>
+                <h1>Настройка дел</h1>
+            </th:block>
+            <th:block th:case="${#strings.startsWith(nav, '/app/chores')}">
+                <p class="eyebrow">Наш дом</p>
+                <h1>Домашние дела</h1>
+            </th:block>
+            <th:block th:case="*">
+                <p class="eyebrow">Наш дом</p>
+                <h1>Долги</h1>
+            </th:block>
+        </div>
+    </div>
+    <div class="header-controls">
+        <nav class="site-nav" aria-label="Разделы">
+            <div class="nav-group">
+                <a class="nav-link" href="/app/debts"
+                   th:classappend="${#strings.startsWith(nav, '/app/debts')} ? ' is-selected'">Долги</a>
+                <a class="nav-link" href="/app/history"
+                   th:classappend="${#strings.startsWith(nav, '/app/history')} ? ' is-selected'">История</a>
+            </div>
+            <div class="nav-group">
+                <a class="nav-link" href="/app/chores"
+                   th:classappend="${#strings.startsWith(nav, '/app/chores') and !#strings.startsWith(nav, '/app/chores/settings')} ? ' is-selected'">Дела</a>
+                <a class="nav-link" href="/app/leaderboard"
+                   th:classappend="${#strings.startsWith(nav, '/app/leaderboard')} ? ' is-selected'">Рейтинг</a>
+                <a class="nav-link" href="/app/chores/settings"
+                   th:classappend="${#strings.startsWith(nav, '/app/chores/settings')} ? ' is-selected'">Настройка</a>
+            </div>
+            <div class="nav-group">
+                <a class="nav-link" href="/app/profile"
+                   th:classappend="${#strings.startsWith(nav, '/app/profile')} ? ' is-selected'">Профиль</a>
+                <form class="logout-form" method="post" action="/logout">
+                    <input type="hidden" name="_csrf" th:value="${csrfToken}">
+                    <button class="secondary" type="submit">Выйти</button>
+                </form>
+            </div>
+        </nav>
+    </div>
+    <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Переключить тему"
+            title="Переключить тему" hidden>
+        <span class="theme-icon" id="theme-icon" aria-hidden="true">☀</span>
+    </button>
+</header>
+<th:block th:fragment="theme">
+    <script src="/js/theme.js"></script>
+</th:block>
+<script th:fragment="live">
+    (function () {
+        if (!window.EventSource || !document.querySelector("header")) return;
+        var es = new EventSource("/app/events");
+        es.addEventListener("debts", function () {
+            if (location.pathname.indexOf("/app/debts") === 0) location.reload();
+            if (location.pathname.indexOf("/app/history") === 0) location.reload();
+        });
+        es.addEventListener("chores", function () {
+            if (location.pathname.indexOf("/app/chores") === 0) location.reload();
+            if (location.pathname.indexOf("/app/leaderboard") === 0) location.reload();
+        });
+    })();
+</script>
+</body>
+</html>

@@ -9,11 +9,32 @@ import org.springframework.web.server.ResponseStatusException
 import tk.vhhg.choredebt.model.AuthResult
 import tk.vhhg.choredebt.port.AuthRepository
 
+/**
+ * Expose the JSON authentication API under `/auth`.
+ *
+ * Endpoints:
+ *
+ * - `POST /auth/login`
+ * - `POST /auth/register`
+ * - `POST /auth/restore`
+ * - `POST /auth/refresh`
+ *
+ */
 @RestController
 @RequestMapping("/auth")
 class AuthController(
     private val authRepo: AuthRepository
 ) {
+    /**
+     * Authenticate with username and password.
+     *
+     * Serves `POST /auth/login`. [AuthResult.Success] becomes
+     * [AuthResponse]. Any other result is `401 Unauthorized`.
+     *
+     * @param request username and password.
+     *
+     * @return access and refresh tokens.
+     */
     @PostMapping("/login")
     fun login(@RequestBody request: LoginRequest): AuthResponse {
         val result = authRepo.login(request.username, request.password)
@@ -28,6 +49,17 @@ class AuthController(
             "Invalid username or password"
         )
     }
+    /**
+     * Create an account.
+     *
+     * Serves `POST /auth/register`. [AuthResult.Success] becomes
+     * [AuthResponse]. [AuthResult.InvalidUsername] is
+     * `400 Bad Request`; every other failure is `401 Unauthorized`.
+     *
+     * @param request username, password, and optional group join code.
+     *
+     * @return access and refresh tokens.
+     */
     @PostMapping("/register")
     fun register(@RequestBody request: RegisterRequest): AuthResponse {
         val result = authRepo.register(request.username, request.password, request.groupPassword)
@@ -49,6 +81,16 @@ class AuthController(
         )
     }
 
+    /**
+     * Set a new password when the group code is known.
+     *
+     * Serves `POST /auth/restore`. [AuthResult.Success] becomes
+     * [AuthResponse]. Any other result is `401 Unauthorized`.
+     *
+     * @param request username, new password, and group code.
+     *
+     * @return access and refresh tokens.
+     */
     @PostMapping("/restore")
     fun restore(@RequestBody request: RestoreRequest): AuthResponse {
         val result = authRepo.restorePassword(
@@ -65,6 +107,16 @@ class AuthController(
         )
     }
 
+    /**
+     * Exchange a refresh token for a new pair.
+     *
+     * Serves `POST /auth/refresh`. A missing or rejected token is
+     * `400 Bad Request`.
+     *
+     * @param request current refresh token.
+     *
+     * @return new access and refresh tokens.
+     */
     @PostMapping("/refresh")
     fun refresh(@RequestBody request: RefreshRequest): AuthResponse {
         val tokens: Pair<String, String>? = authRepo.refresh(request.refreshToken)

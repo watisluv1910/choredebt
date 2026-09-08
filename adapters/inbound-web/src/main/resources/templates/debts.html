@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/shell :: head}">
+  <title>ChoreDebt</title>
+</head>
+<body>
+<main class="page-shell">
+  <header th:replace="~{fragments/shell :: header}"></header>
+  <div id="debts-root" th:replace="~{fragments/debts :: panel}"></div>
+</main>
+<th:block th:replace="~{fragments/shell :: theme}"></th:block>
+<script th:replace="~{fragments/shell :: live}"></script>
+</body>
+</html>

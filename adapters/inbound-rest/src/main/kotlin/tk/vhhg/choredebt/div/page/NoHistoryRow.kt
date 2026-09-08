@@ -7,6 +7,11 @@ import tk.vhhg.choredebt.div.DefaultColors
 import tk.vhhg.choredebt.div.Res
 import tk.vhhg.choredebt.div.onSecondaryTextColor
 
+/**
+ * Empty-history placeholder used by `GET /div/history` and SSE latest-row JSON.
+ *
+ * @return centered "no operations" text card
+ */
 fun DivScope.NoHistoryRow() = text(
     text = Res.no_operations_created_yet.ru,
     background = listOf(

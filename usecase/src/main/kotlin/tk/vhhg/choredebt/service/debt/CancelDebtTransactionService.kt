@@ -10,18 +10,50 @@ import tk.vhhg.choredebt.port.NoOpGroupDebtsChangedPort
 import tk.vhhg.choredebt.port.PersonRepository
 import tk.vhhg.choredebt.service.notifyGroupDebtsChanged
 
+/**
+ * Application service that cancels the group's latest debt transaction when the actor created it.
+ */
 @Service
 class CancelDebtTransactionService(
     val debtRepository: DebtRepository,
     val personRepository: PersonRepository,
     private val liveUpdates: GroupDebtsChangedPort = NoOpGroupDebtsChangedPort,
 ) {
-    @Transactional
-    operator fun invoke(personId: PersonId): List<DebtOperation>? {
+    /**
+     * Latest group transaction if the actor owns it, without removing it.
+     *
+     * @param personId actor who would cancel.
+     *
+     * @return operations of the last transaction, or `null` when there is none or the actor does not own it.
+     */
+    @Transactional(readOnly = true)
+    fun peek(personId: PersonId): List<DebtOperation>? {
         val groupId = personRepository[personId]?.groupId ?: return null
-        val tx: List<DebtOperation> = debtRepository.getLastTransaction(groupId)
+        val tx = debtRepository.getLastTransaction(groupId)
+
         if (tx.isEmpty()) return null
         if (!personId.ownsTx(tx[0])) return null
+
+        return tx
+    }
+
+    /**
+     * Cancel the latest group transaction if the actor owns it.
+     *
+     * Ownership is the first operation's lender: [DebtOperation.person1] when
+     * `amount > 0`, otherwise [DebtOperation.person2]. Live-update listeners
+     * are notified only after a successful commit.
+     *
+     * @param personId actor requesting cancellation.
+     *
+     * @return removed operations, or `null` if there is no last transaction or the actor does not own it.
+     */
+    @Transactional
+    operator fun invoke(personId: PersonId): List<DebtOperation>? {
+        val tx = peek(personId) ?: return null
+
+        val groupId = tx[0].groupId
+
         debtRepository.removeTransaction(tx[0].transactionId, groupId)
         notifyGroupDebtsChanged(liveUpdates, groupId)
         return tx

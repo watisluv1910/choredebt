@@ -5,10 +5,21 @@ import divkit.dsl.*
 import divkit.dsl.core.expression
 import tk.vhhg.choredebt.div.DefaultColors
 import tk.vhhg.choredebt.div.Res
+import tk.vhhg.choredebt.div.divUrl
 import tk.vhhg.choredebt.div.onPrimaryTextColor
 import tk.vhhg.choredebt.div.template.inputField
 import tk.vhhg.choredebt.div.template.wideButton
 
+/**
+ * Unauthenticated auth flow served by `GET /div/auth`.
+ *
+ * DivKit state `auth_flow` with `reg`, `login`, and `restore`.
+ * Submit actions download [tk.vhhg.choredebt.div.DivCommand] `lr`
+ * (`r` / `l` / `s`) to `PATCH /div`. Validation errors use
+ * `choredebt://notify`.
+ *
+ * @return state container
+ */
 fun DivScope.NewRegisterPage() = state(
     id = "auth_flow",
     width = matchParentSize(),
@@ -29,6 +40,14 @@ fun DivScope.NewRegisterPage() = state(
     )
 )
 
+/**
+ * Register state: username, password, confirm, optional group code.
+ *
+ * Download URL uses `lr/lr/r/...`. Empty fields or mismatched passwords fire
+ * `choredebt://notify`.
+ *
+ * @return column for state `reg`
+ */
 fun DivScope.regColumn() = column(
     functions = listOf(
         function(
@@ -164,13 +183,13 @@ fun DivScope.regColumn() = column(
             actions = listOf(
                 action(
                     logId = "conf",
-                    url = url("choredebt://notify?message=${Res.passwords_do_not_match.ru}")
+                    url = divUrl("choredebt://notify?message=${Res.passwords_do_not_match.ru}")
                 ).evaluate(
                     isEnabled = expression("@{!empty(password, username, already_use, grp) && password != confirm}")
                 ),
                 action(
                     logId = "conf2",
-                    url = url("choredebt://notify?message=${Res.fields_can_not_be_empty.ru}")
+                    url = divUrl("choredebt://notify?message=${Res.fields_can_not_be_empty.ru}")
                 ).evaluate(
                     isEnabled = expression("@{empty(password, username, already_use, grp)}") // TODO: all other actions must include negation of this one
                 ),
@@ -201,6 +220,14 @@ fun DivScope.regColumn() = column(
     )
 )
 
+/**
+ * Restore-password state: requires group code.
+ *
+ * Download URL uses `lr/lr/s/...`. Empty fields or mismatched passwords fire
+ * `choredebt://notify`.
+ *
+ * @return column for state `restore`
+ */
 fun DivScope.restorePassword() = column(
     functions = listOf(
         function(
@@ -298,13 +325,13 @@ fun DivScope.restorePassword() = column(
                 ),
                 action(
                     logId = "conf2",
-                    url = url("choredebt://notify?message=${Res.fields_can_not_be_empty.ru}")
+                    url = divUrl("choredebt://notify?message=${Res.fields_can_not_be_empty.ru}")
                 ).evaluate(
                     isEnabled = expression("@{empty(password, username, grp)}")
                 ),
                 action(
                     logId = "lr_err",
-                    url = url("choredebt://notify?message=${Res.passwords_do_not_match.ru}"),
+                    url = divUrl("choredebt://notify?message=${Res.passwords_do_not_match.ru}"),
                 ).evaluate(
                     isEnabled = expression("@{!empty(password, username, grp) && password != confirm}"),
                 )
@@ -339,6 +366,13 @@ fun DivScope.restorePassword() = column(
     )
 )
 
+/**
+ * Login state.
+ *
+ * Download URL uses `lr/lr/l/...`. Empty fields fire `choredebt://notify`.
+ *
+ * @return column for state `login`
+ */
 fun DivScope.loginColumn() = column(
     variables = listOf(
         stringVariable(
@@ -393,9 +427,15 @@ fun DivScope.loginColumn() = column(
             actions = listOf(
                 action(
                     logId = "conf2",
-                    url = url("choredebt://notify?message=${Res.fields_can_not_be_empty.ru}")
+                    url = divUrl("choredebt://notify?message=${Res.fields_can_not_be_empty.ru}")
                 ).evaluate(
-                    isEnabled = expression("@{len(trim(password)) == 0 || len(trim(username)) == 0}")
+                    isEnabled = expression("@{len(trim(username)) == 0}")
+                ),
+                action(
+                    logId = "conf_pwd",
+                    url = divUrl("choredebt://notify?message=${Res.password_can_not_be_empty.ru}")
+                ).evaluate(
+                    isEnabled = expression("@{len(trim(username)) != 0 && len(trim(password)) == 0}")
                 ),
                 action(
                     logId = "lr", typed = actionDownload().evaluate(

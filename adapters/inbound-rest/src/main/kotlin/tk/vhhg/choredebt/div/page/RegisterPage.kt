@@ -3,11 +3,19 @@ package tk.vhhg.choredebt.div.page
 import divkit.dsl.*
 import divkit.dsl.core.expression
 import divkit.dsl.scope.DivScope
-import tk.vhhg.choredebt.div.DivCommand
 import tk.vhhg.choredebt.div.onPrimaryTextColor
 import tk.vhhg.choredebt.div.template.labeledSwitch
 import tk.vhhg.choredebt.div.template.textFieldWithHint
 
+/**
+ * Legacy login / register card (`id` `regpage`).
+ *
+ * Submit downloads [tk.vhhg.choredebt.div.DivCommand] `lr` with `r` or `l`
+ * from the login/register switch. Prefer `NewRegisterPage` for `GET /div/auth`.
+ *
+ * @return DivKit tree
+ */
+@Suppress("unused")
 internal fun DivScope.RegisterPage(): Div {
     return container(
         id = "regpage",

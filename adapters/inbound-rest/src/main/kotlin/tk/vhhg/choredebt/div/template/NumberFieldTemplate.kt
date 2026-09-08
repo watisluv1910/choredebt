@@ -1,17 +1,20 @@
+/**
+ * Numeric keyboard input template `number-field-template` (white rounded field).
+ */
 package tk.vhhg.choredebt.div.template
 
 import divkit.dsl.*
 import divkit.dsl.core.bind
-import divkit.dsl.core.expression
 import divkit.dsl.core.reference
 import divkit.dsl.scope.DivScope
+import tk.vhhg.choredebt.div.divColor
 
 private val numberTextVariableRef = reference<String>("number-text-variable")
 private val numberHintRef = reference<String>("number-hint-ref")
 
 private val numberFieldTemplate = template("number-field-template") {
     input(
-        background = listOf(solidBackground(color=color("#FFFFFF"))),
+        background = listOf(solidBackground(color=divColor("#FFFFFF"))),
         fontSize = 32,
         border = border(
             cornerRadius = 16
@@ -32,6 +35,7 @@ private val numberFieldTemplate = template("number-field-template") {
     )
 }
 
+@Suppress("unused")
 fun DivScope.numberField(textVariable: String, hint: String) = render(
     numberFieldTemplate,
     numberTextVariableRef bind textVariable,

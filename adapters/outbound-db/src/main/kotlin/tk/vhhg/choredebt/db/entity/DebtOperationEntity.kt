@@ -1,8 +1,19 @@
+@file:Suppress("JpaDataSourceORMInspection")
+
 package tk.vhhg.choredebt.db.entity
 
 
 import jakarta.persistence.*
 
+/**
+ * JPA mapping of [tk.vhhg.choredebt.model.DebtOperation] onto the `debts` table.
+ *
+ * One directed obligation between two people in a group. `lender` /
+ * `obligor` map to ordered `person1` / `person2`.
+ * `amount` is a signed value in cents. `created_at` is Unix seconds.
+ * `operation_id` is the shared transaction id used to group related rows.
+ *
+ */
 @Entity
 @Table(name = "debts")
 class DebtOperationEntity(

@@ -10,16 +10,35 @@ import tk.vhhg.choredebt.model.*
 import tk.vhhg.choredebt.port.DebtRepository
 import java.time.Instant
 
+/**
+ * JPA implementation of [DebtRepository].
+ *
+ * Persists directed debt rows on `debts`, maps them with
+ * `toDebtOperation()`, and aggregates pairwise balances in cents.
+ * `createdAt` is stored as Unix seconds
+ * ([Instant.toEpochMilli] divided by [MILLI_DIVISOR]).
+ *
+ */
 @Repository
 class DebtRepositoryImpl(
     private val debtJpaRepository: DebtJpaRepository,
     val personJpaRepository: PersonJpaRepository
 ) : DebtRepository {
     companion object {
+        /** Bit width used to pack two person ids into one map key. */
         const val INT_SIZE_IN_BITS = 32
+        /** Divides epoch milliseconds to persist `created_at` as Unix seconds. */
         const val MILLI_DIVISOR = 1000
     }
 
+    /**
+     * Operations in the group whose stored `createdAt` is at or after `afterDate`.
+     *
+     * @param afterDate inclusive lower bound, converted with [serialize].
+     * @param groupId   group whose rows are returned.
+     *
+     * @return matching operations mapped to [DebtOperation].
+     */
     override fun getHistoryAtAndAfter(
         afterDate: Instant,
         groupId: GroupId
@@ -32,6 +51,21 @@ class DebtRepositoryImpl(
             .map(DebtOperationEntity::toDebtOperation)
     }
 
+    /**
+     * Cursor-paginated history grouped by transaction id, newest first.
+     *
+     * Loads `limit + 1` distinct transaction ids with
+     * `transactionId < cursor` (or the latest ids when `cursor` is
+     * `null`), then hydrates each id into a [HistoryTransaction].
+     * [HistoryPage.nextCursor] is the last kept transaction id when another
+     * page exists.
+     *
+     * @param groupId group whose history is paged.
+     * @param cursor  exclusive upper bound on `transactionId`, or `null` for the first page.
+     * @param limit   maximum number of transactions on this page.
+     *
+     * @return page of transactions and the next cursor, if any.
+     */
     override fun getHistoryPage(
         groupId: GroupId,
         cursor: Long?,
@@ -66,6 +100,19 @@ class DebtRepositoryImpl(
         return HistoryPage(items = items, nextCursor = nextCursor)
     }
 
+    /**
+     * Pairwise balances for every distinct member pair in the group.
+     *
+     * Pairs with no rows default to `0` cents. Person ids are packed into a
+     * lookup key with [INT_SIZE_IN_BITS]. Results are sorted so balances
+     * where `personId` currently owes the other person appear first.
+     *
+     * @param personId viewer used only to order the list.
+     * @param groupId  group whose members and debt sums are included.
+     *
+     * @return one [Balance] per unordered pair of distinct members, with
+     * `person1.id < person2.id`.
+     */
     override fun getGroupBalance(
         personId: PersonId,
         groupId: GroupId
@@ -103,6 +150,26 @@ class DebtRepositoryImpl(
         }
     }
 
+    /**
+     * Persist one directed debt operation.
+     *
+     * Callers must pass `personId` / `obligorId` ordered so
+     * `personId < obligorId`. Sign of `amount` encodes who owes whom.
+     * `hasCorrespondingDebt` is accepted to match [DebtRepository]
+     * and is not stored on the row.
+     *
+     * @param personId             first person of the ordered pair (`lender` column).
+     * @param obligorId            second person of the ordered pair (`obligor` column).
+     * @param amount               signed amount in cents.
+     * @param reason               free-text reason stored on the row.
+     * @param type                 persisted as [OperationType.str].
+     * @param txId                 shared `operation_id` / transaction id.
+     * @param groupId              owning group.
+     * @param createdAt            stored as Unix seconds via [serialize].
+     * @param hasCorrespondingDebt unused by this adapter.
+     *
+     * @return saved operation, or `null` if either person id is unknown.
+     */
     override fun addDebt(
         personId: PersonId,
         obligorId: PersonId,
@@ -130,14 +197,35 @@ class DebtRepositoryImpl(
         return debtJpaRepository.save(op).toDebtOperation()
     }
 
+    /**
+     * Next unused transaction id for the group ([getLastTransactionId] plus one).
+     *
+     * @param groupId group whose `operation_id` sequence is read.
+     *
+     * @return `max(transactionId) + 1`, or `1` when none exist.
+     */
     override fun getNextTransactionId(groupId: GroupId): Long {
         return getLastTransactionId(groupId) + 1
     }
 
+    /**
+     * Highest `operation_id` already stored for the group.
+     *
+     * @param groupId group to inspect.
+     *
+     * @return max transaction id, or `0` when the group has no rows.
+     */
     override fun getLastTransactionId(groupId: GroupId): Long {
         return debtJpaRepository.findLatestTransactionId(groupId.value)
     }
 
+    /**
+     * All operations that share the group's current last transaction id.
+     *
+     * @param groupId group to inspect.
+     *
+     * @return operations of that transaction, possibly empty.
+     */
     override fun getLastTransaction(groupId: GroupId): List<DebtOperation> {
         return debtJpaRepository
             .findByGroupIdAndTransactionId(
@@ -147,6 +235,14 @@ class DebtRepositoryImpl(
             .map(DebtOperationEntity::toDebtOperation)
     }
 
+    /**
+     * All operations of one transaction in the group.
+     *
+     * @param groupId       owning group.
+     * @param transactionId `operation_id` to load.
+     *
+     * @return matching operations, or empty if none.
+     */
     override fun getTransaction(
         groupId: GroupId,
         transactionId: Long,
@@ -156,6 +252,12 @@ class DebtRepositoryImpl(
             .map(DebtOperationEntity::toDebtOperation)
     }
 
+    /**
+     * Delete every row in the group that shares `transactionId`.
+     *
+     * @param transactionId `operation_id` to remove.
+     * @param groupId       owning group.
+     */
     override fun removeTransaction(
         transactionId: Long,
         groupId: GroupId
@@ -166,5 +268,10 @@ class DebtRepositoryImpl(
         )
     }
 
+    /**
+     * Persistable Unix-second timestamp used on `debts.created_at`.
+     *
+     * @return [Instant.toEpochMilli] divided by [MILLI_DIVISOR].
+     */
     fun Instant.serialize() = this.toEpochMilli()/MILLI_DIVISOR
 }

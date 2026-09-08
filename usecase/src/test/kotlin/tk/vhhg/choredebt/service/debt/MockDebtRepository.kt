@@ -71,11 +71,15 @@ class MockDebtRepository(
                 }
             }
         return (operations + zeroOps).filter { it.groupId == groupId }.groupingBy {
-            it.person1 to it.person2
+            it.person1.id.value to it.person2.id.value
         }.fold(0L) { acc, e ->
             acc + e.amount
-        }.map {
-            Balance(it.key.first, it.key.second, it.value)
+        }.map { (pair, amount) ->
+            Balance(
+                person1 = personRepository[PersonId(pair.first)],
+                person2 = personRepository[PersonId(pair.second)],
+                amount = amount,
+            )
         }
     }
 

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<body>
+<div class="content-grid" th:fragment="panel" id="chores-root">
+  <section class="panel" aria-labelledby="chores-title">
+    <div class="panel-header">
+      <div class="panel-heading">
+        <h2 class="panel-title" id="chores-title"><span class="panel-icon" aria-hidden="true">✓</span>Пора сделать</h2>
+        <p class="panel-description">Выберите дела, которые хотите взять или отметить</p>
+      </div>
+    </div>
+    <div id="chore-list">
+      <div th:if="${#lists.isEmpty(items)}" class="empty-state">
+        <span aria-hidden="true">🎉</span>
+        Всё сделано. Можно отдыхать!
+      </div>
+      <th:block th:unless="${#lists.isEmpty(items)}">
+        <ul class="chore-list">
+          <li class="chore-item" th:each="item : ${items}">
+            <label class="chore-card"
+                   th:classappend="${item.urgency.name() == 'OVERDUE'} ? ' overdue' : (${item.urgency.name() == 'WARNING'} ? ' warning' : '')">
+              <input class="chore-checkbox" form="chore-actions" type="checkbox" name="eventIds" th:value="${item.event.id}">
+              <span class="chore-copy">
+                <span class="chore-title"><span class="chore-id" th:text="${'#' + item.event.id}"></span><span th:text="${item.chore.name}"></span></span>
+                <span class="chore-meta" th:text="${item.assignedPerson.name}"></span>
+              </span>
+            </label>
+          </li>
+        </ul>
+        <form id="chore-actions" method="post" data-hx-target="#chores-root"
+              data-hx-swap="outerHTML" data-hx-disabled-elt="find button">
+          <input type="hidden" name="_csrf" th:value="${csrfToken}">
+          <div class="form-actions chore-bulk-actions">
+            <button class="secondary" type="submit" formaction="/app/chores/take"
+                    data-hx-post="/app/chores/take">Взять</button>
+            <button class="primary-button" type="submit" formaction="/app/chores/check"
+                    data-hx-post="/app/chores/check">Отметить</button>
+          </div>
+        </form>
+      </th:block>
+    </div>
+  </section>
+  <section class="panel" aria-labelledby="assignments-title">
+    <div class="panel-header">
+      <div class="panel-heading">
+        <h2 class="panel-title" id="assignments-title"><span class="panel-icon" aria-hidden="true">👥</span>Участники</h2>
+        <p class="panel-description">Участие членов группы в распределении дел</p>
+      </div>
+    </div>
+    <div id="assignments">
+      <ul class="assignment-list">
+        <li class="assignment-row" th:each="p : ${people}">
+          <div class="assignment-top">
+            <span class="person-name"><span class="avatar" aria-hidden="true">👤</span><span th:text="${p.person.name}"></span></span>
+            <span class="status-pill"
+                  th:classappend="${p.statusLabel == 'активен'} ? ' is-active' : (${p.statusLabel == 'неактивен'} ? ' is-inactive' : '')"
+                  th:text="${p.statusLabel}"></span>
+          </div>
+        </li>
+      </ul>
+    </div>
+  </section>
+</div>
+</body>
+</html>

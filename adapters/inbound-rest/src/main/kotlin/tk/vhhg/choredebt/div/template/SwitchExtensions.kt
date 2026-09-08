@@ -1,3 +1,6 @@
+/**
+ * Horizontal label-switch-label control used on the legacy `RegisterPage`.
+ */
 package tk.vhhg.choredebt.div.template
 
 import divkit.dsl.*

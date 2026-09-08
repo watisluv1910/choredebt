@@ -1,41 +1,35 @@
 package tk.vhhg.choredebt.db
 
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest
-import org.springframework.boot.persistence.autoconfigure.EntityScan
 import org.springframework.context.annotation.Import
-import org.springframework.data.jpa.repository.config.EnableJpaRepositories
 import org.springframework.data.repository.findByIdOrNull
-import org.springframework.test.context.TestPropertySource
 import tk.vhhg.choredebt.model.*
 import tk.vhhg.choredebt.port.DebtRepository
 import tk.vhhg.choredebt.port.PersonRepository
 import tk.vhhg.choredebt.service.debt.CancelDebtTransactionService
 import tk.vhhg.choredebt.service.debt.EachOweService
 import tk.vhhg.choredebt.service.debt.SplitDebtService
+import tk.vhhg.choredebt.testsupport.PostgresDataJpaTest
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.test.fail
 
-@DataJpaTest
-@EntityScan
-@EnableJpaRepositories
-@TestPropertySource(properties = ["spring.flyway.enabled=false"])
 @Import(DebtRepositoryImpl::class, GroupPasswordRepositoryImpl::class, PersonRepositoryImpl::class)
+@Suppress("SpringJavaInjectionPointsAutowiringInspection")
 class RepoTests(
     @Autowired val debtRepo: DebtRepository,
     @Autowired val personRepo: PersonRepository,
     @Autowired val personJpaRepository: PersonJpaRepository
-) {
+) : PostgresDataJpaTest() {
 
     @Test
     fun peopleGetInserted() {
-        val people = listOf(
-            personRepo.create("John", 1),
-            personRepo.create("Pou", 1),
-            personRepo.create("Mary", 1),
-        )
+        personRepo.create("John", 1)
+        personRepo.create("Pou", 1)
+        personRepo.create("Mary", 1)
         val group = personRepo.getPeopleInGroup(GroupId(1))
         assert(group.size == 3)
         assert(group.any {
@@ -47,6 +41,15 @@ class RepoTests(
         assert(group.any {
             it.name == "Mary" && it.groupId == GroupId(1)
         })
+    }
+
+    @Test
+    fun choreParticipationIsPersistedWithoutResponsibilities() {
+        val person = personRepo.create("John", 1)
+        assertTrue(personRepo[person.id]?.choresActive == true)
+
+        assertTrue(personRepo.setChoresActive(person.id, false))
+        assertFalse(personRepo[person.id]?.choresActive ?: true)
     }
 
     @Test
@@ -144,6 +147,30 @@ class RepoTests(
                 amount = 0
             )
         ))
+    }
+
+    @Test
+    fun debtorChargingCreditorWritesOffExistingDebt() {
+        val user1 = personRepo.create("User1", 1)
+        val user2 = personRepo.create("User2", 1)
+        val eachOwe = EachOweService(debtRepo, personRepo)
+
+        eachOwe(user2.id, listOf(user1.id), 1000L, "loan")
+        val afterLoan = debtRepo.getGroupBalance(user1.id, GroupId(1)).find {
+            it.person1.id == user1.id && it.person2.id == user2.id
+        }
+        assertEquals(-1000L, afterLoan?.amount)
+
+        val tx = eachOwe(user1.id, listOf(user2.id), 500L, "groceries")
+            ?: fail("write-off transaction was null")
+        assertEquals(1, tx.body.size)
+        assertEquals(OperationType.RETURN, tx.body[0].operationType)
+        assertEquals(500L, tx.body[0].amount)
+
+        val afterGroceries = debtRepo.getGroupBalance(user1.id, GroupId(1)).find {
+            it.person1.id == user1.id && it.person2.id == user2.id
+        }
+        assertEquals(-500L, afterGroceries?.amount)
     }
 
     @Test

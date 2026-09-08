@@ -12,6 +12,8 @@ import tk.vhhg.choredebt.service.debt.SplitDebtService
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 class CommandHandlingTests {
     private val groups = mutableMapOf<PersonId, GroupId>()
@@ -344,6 +346,49 @@ Person PersonId(value=3) должна to Person PersonId(value=1) `16,67`""", sm
 Person PersonId(value=3) должна to Person PersonId(value=1) `16,67`
 Person PersonId(value=2) должен to Person PersonId(value=1) `16,67`""", sm?.text)
 
+    }
+
+    @Test
+    fun unlinkedUserMustBindTelegram() {
+        val sm = commandHandler.handleCommand(BalanceCommand("nobody", 1))
+        assertEquals("Привяжите Telegram в профиле: /start КОД", sm?.text)
+    }
+
+    @Test
+    fun startReturnsChoreAndDebtHelp() {
+        val sm = commandHandler.handleCommand(StartCommand("1", 1))
+        assertNotNull(sm)
+        assertTrue(sm.text.contains("/chores"))
+        assertTrue(sm.text.contains("/balance"))
+    }
+
+    @Test
+    fun choreCommandsWithoutCatalogStaySafe() {
+        1 group 1
+        assertEquals(
+            "Нет дел, требующих выполнения.",
+            commandHandler.handleCommand(ListChoresCommand("1", 1))?.text,
+        )
+        assertEquals(
+            "Ошибка: событие не найдено",
+            commandHandler.handleCommand(CheckChoreCommand("1", 1, 1))?.text,
+        )
+        assertEquals(
+            "Ошибка: событие не найдено",
+            commandHandler.handleCommand(TakeChoreCommand("1", 1, 1))?.text,
+        )
+        assertEquals(
+            "Ошибка: вы не найдены среди ответственных",
+            commandHandler.handleCommand(SetChoreActiveCommand("1", 1, false))?.text,
+        )
+        assertEquals(
+            "Ошибка: задача не найдена",
+            commandHandler.handleCommand(RenameChoreCommand("1", 1, 1, "Кухня"))?.text,
+        )
+        assertEquals(
+            "Задача не найдена",
+            commandHandler.handleCommand(CompleteChoreByCodeCommand("1", 1, "trash"))?.text,
+        )
     }
 
     private infix fun Int.group(g: Int) { groups[PersonId(this)] = GroupId(g) }

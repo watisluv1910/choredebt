@@ -1,3 +1,5 @@
+@file:Suppress("JpaDataSourceORMInspection")
+
 package tk.vhhg.choredebt.db.entity
 
 import jakarta.persistence.Column
@@ -11,6 +13,14 @@ import jakarta.persistence.ManyToOne
 import jakarta.persistence.SequenceGenerator
 import jakarta.persistence.Table
 
+/**
+ * JPA row on `refresh_tokens`: stored digest of a refresh JWT.
+ *
+ * `token_hash` is a SHA-256/Base64 digest, not the plaintext token.
+ * There is no dedicated domain type; [tk.vhhg.choredebt.db.AuthRepositoryImpl]
+ * owns the lifecycle.
+ *
+ */
 @Entity
 @Table(name = "refresh_tokens")
 class RefreshTokenEntity(
@@ -27,6 +37,7 @@ class RefreshTokenEntity(
     )
     val id: Int = 0,
     @Column(name = "token_hash", nullable = false)
+    @Suppress("unused")
     val tokenHash: String,
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "person_id", nullable = false)

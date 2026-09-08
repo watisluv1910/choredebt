@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<body>
+<div class="content-grid" th:fragment="panel" id="debts-root">
+  <section class="panel">
+    <div class="panel-header">
+      <div class="panel-heading">
+        <h2 class="panel-title"><span class="panel-icon" aria-hidden="true">💸</span>Балансы</h2>
+        <p class="panel-description">Текущие долги между участниками группы</p>
+      </div>
+    </div>
+    <div class="panel-body">
+      <div th:unless="${T(tk.vhhg.choredebt.web.WebFormats).hasNonZeroBalances(balances)}" class="empty-state">
+        <span aria-hidden="true">✦</span>
+        Долгов нет
+      </div>
+      <ul class="balance-list" th:if="${T(tk.vhhg.choredebt.web.WebFormats).hasNonZeroBalances(balances)}">
+        <li class="balance-card" th:each="b : ${balances}" th:if="${b.amount != 0}">
+          <div class="balance-copy">
+            <span class="balance-title" th:text="${T(tk.vhhg.choredebt.web.WebFormats).balanceLine(b)}"></span>
+          </div>
+        </li>
+      </ul>
+    </div>
+  </section>
+  <section class="panel">
+    <div class="panel-header">
+      <div class="panel-heading">
+        <h2 class="panel-title"><span class="panel-icon" aria-hidden="true">＋</span>Новая операция</h2>
+        <p class="panel-description">Создайте долг и укажите его участников</p>
+      </div>
+    </div>
+    <div class="panel-form">
+      <p class="hint">Отметьте людей, которые будут должны вам эту сумму. Если вы уже должны им, сумма зачтётся в счёт долга.</p>
+      <form data-hx-post="/app/debts/split" data-hx-target="#debts-root" data-hx-swap="outerHTML">
+        <input type="hidden" name="_csrf" th:value="${csrfToken}">
+        <label class="field"><span>Сумма</span><input name="amount" required></label>
+        <label class="field"><span>За что</span><input name="reason"></label>
+        <ul class="choice-list">
+          <li th:each="m : ${members}">
+            <label class="choice-card">
+              <input type="checkbox" name="members" th:value="${T(tk.vhhg.choredebt.web.WebFormats).personId(m)}">
+              <span class="chore-title" th:text="${m.name}"></span>
+            </label>
+          </li>
+        </ul>
+        <div class="form-actions">
+          <button class="secondary" type="submit" formaction="/app/debts/each" formmethod="post">С каждого</button>
+          <button class="primary-button" type="submit">Разделить</button>
+        </div>
+      </form>
+    </div>
+  </section>
+</div>
+</body>
+</html>

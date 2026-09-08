@@ -1,3 +1,6 @@
+/**
+ * Centered wrap-content text input template `text-field-with-hint`.
+ */
 package tk.vhhg.choredebt.div.template
 
 import divkit.dsl.*

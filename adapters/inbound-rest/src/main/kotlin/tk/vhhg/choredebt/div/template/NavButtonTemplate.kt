@@ -1,3 +1,9 @@
+/**
+ * Bottom-nav icon button template `nav-button-template`.
+ *
+ * Alpha follows `currentDestination`; `text` is the image URL (`divkit-asset://`).
+ * Actions are typically `choredebt://nav?tab=`.
+ */
 package tk.vhhg.choredebt.div.template
 
 import divkit.dsl.*
@@ -5,9 +11,8 @@ import divkit.dsl.core.bind
 import divkit.dsl.core.expression
 import divkit.dsl.core.reference
 import divkit.dsl.scope.DivScope
+import tk.vhhg.choredebt.div.divUrl
 
-private val buttonTextReference = reference<String>("button-text")
-private val buttonBackgroundReference = reference<List<Background>>("button-background")
 private val buttonActionsReference = reference<List<Action>>("button-actions")
 private val buttonAlphaReference = reference<Double>("button-visibility")
 
@@ -59,5 +64,5 @@ fun DivScope.navButton(
     //buttonBackgroundReference bind listOf(solidBackground(color = color(backgroundColor))),
     buttonActionsReference bind actions,
     buttonAlphaReference bind expression("@{currentDestination == '$selectedId' ? 1 : 0.5}"),
-    imageUrlReference bind url(text)
+    imageUrlReference bind divUrl(text)
 )

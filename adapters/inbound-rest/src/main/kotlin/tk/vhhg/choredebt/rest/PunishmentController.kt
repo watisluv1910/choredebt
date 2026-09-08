@@ -9,8 +9,30 @@ import tk.vhhg.choredebt.model.DebtOperation
 import tk.vhhg.choredebt.model.PersonId
 import tk.vhhg.choredebt.service.chore.PunishmentService
 
+/**
+ * Record a chore-type debt through the legacy HTTP endpoint.
+ *
+ * Serves `POST /punish`. Registered only when
+ * [ChoreProperties.legacyPunishHttp] (`chore.legacy-punish-http`) is `true`.
+ *
+ */
 @RestController
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
+    name = ["chore.legacy-punish-http"],
+    havingValue = "true",
+)
 class PunishmentController(private val punishmentService: PunishmentService) {
+    /**
+     * Record a punishment between two people.
+     *
+     * Serves `POST /punish`. When [PunishmentService] returns `null`
+     * (unknown people, different groups, zero amount, or a failed insert), the response
+     * is `404 Not Found`.
+     *
+     * @param request punished person, counterpart, amount in cents, and reason.
+     *
+     * @return the created [DebtOperation].
+     */
     @PostMapping("/punish")
     fun transact(@RequestBody request: PunishmentRequest): DebtOperation? {
 

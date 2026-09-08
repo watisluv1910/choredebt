@@ -9,14 +9,25 @@ class MockPersonRepository(
     private val groups: Map<PersonId, GroupId>
 ) : PersonRepository {
 
+    private val choresActive = mutableMapOf<PersonId, Boolean>()
 
     override fun add(person: Person, passwordHash: String): PersonId {
         people.add(person)
         return person.id
     }
 
-    override fun getGroupPassword(personId: PersonId): String? =
+    override fun getGroupPassword(personId: PersonId): String =
         throw UnsupportedOperationException("Should not be called")
+
+    override fun setChoresActive(personId: PersonId, active: Boolean): Boolean {
+        if (personId !in groups) return false
+        choresActive[personId] = active
+        return true
+    }
+
+    fun resetChoreParticipation() {
+        choresActive.clear()
+    }
 
     private val people = mutableListOf<Person>()
 
@@ -33,6 +44,7 @@ class MockPersonRepository(
             groupId = groups[personId] ?: GroupId(0),
             dative = "to Person $personId",
             username = "User $personId",
+            choresActive = choresActive[personId] ?: true,
         )
     }
 }

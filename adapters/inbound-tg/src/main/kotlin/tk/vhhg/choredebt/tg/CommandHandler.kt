@@ -2,11 +2,39 @@ package tk.vhhg.choredebt.tg
 
 import org.springframework.stereotype.Component
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardButton
+import tk.vhhg.choredebt.model.ChoreEventId
 import tk.vhhg.choredebt.model.Person
-import tk.vhhg.choredebt.model.Transaction
+import tk.vhhg.choredebt.model.PersonId
 import tk.vhhg.choredebt.service.GetGroupService
-import tk.vhhg.choredebt.service.debt.*
+import tk.vhhg.choredebt.service.chore.CompleteChoreEventsService
+import tk.vhhg.choredebt.service.chore.GetOpenChoresService
+import tk.vhhg.choredebt.service.chore.LinkTelegramIdentityService
+import tk.vhhg.choredebt.service.chore.RenameChoreService
+import tk.vhhg.choredebt.service.chore.SetPersonActiveForChoresService
+import tk.vhhg.choredebt.service.chore.TakeChoreEventService
+import tk.vhhg.choredebt.service.chore.ChoreReminderFormatter
+import tk.vhhg.choredebt.service.debt.CancelDebtTransactionService
+import tk.vhhg.choredebt.service.debt.EachOweService
+import tk.vhhg.choredebt.service.debt.GetBalanceService
+import tk.vhhg.choredebt.service.debt.GetHistoryService
+import tk.vhhg.choredebt.service.debt.SplitDebtService
+import java.time.ZoneId
 
+/**
+ * Executes a parsed [Command] and builds a [SendMessage] reply.
+ *
+ * [StartCommand] and [HelpCommand] do not require a linked person.
+ * `/start` with a link code calls [LinkTelegramIdentityService]
+ * when `telegramUserId` is present. Every other command needs
+ * [PersonIdResolver.resolve]; otherwise the reply asks the user
+ * to bind Telegram with `/start КОД`.
+ *
+ * Chore services are optional constructor parameters so tests can omit them.
+ * Debt replies are formatted by [MessageFormatter].
+ *
+ */
 @Component
 class CommandHandler(
     private val personIdResolver: PersonIdResolver,
@@ -17,75 +45,155 @@ class CommandHandler(
     private val splitDebt: SplitDebtService,
     private val getHistory: GetHistoryService,
     private val getGroupService: GetGroupService,
+    private val getOpenChoresService: GetOpenChoresService? = null,
+    private val completeChoreEventsService: CompleteChoreEventsService? = null,
+    private val takeChoreEventService: TakeChoreEventService? = null,
+    private val setPersonActiveForChoresService: SetPersonActiveForChoresService? = null,
+    private val renameChoreService: RenameChoreService? = null,
+    private val linkTelegramIdentityService: LinkTelegramIdentityService? = null,
 ) {
-
+    /**
+     * Handle one command and return a reply to send, if any.
+     *
+     * Notable rules:
+     *
+     * - [EachCommand] with empty obligors uses every group member.
+     * - [SplitCommand] with obligors `listOf("all")` uses every
+     *   group member; otherwise usernames are resolved via
+     *   [PersonIdResolver.resolve].
+     * - [TakeChoreCommand] without `eventId` lists open chores
+     *   with `take_` buttons instead of taking.
+     * - [CheckChoreCommand] without `eventId` returns a usage
+     *   hint.
+     * - [SetChoreActiveCommand] always toggles the sender, not another
+     *   member.
+     *
+     * @param command parsed update.
+     *
+     * @return reply to send to `command.chatId`.
+     */
     fun handleCommand(command: Command): SendMessage? {
-        val personId = personIdResolver.resolve(command.username)
+        if (command is StartCommand) {
+            val linked = command.linkCode?.let { code ->
+                val uid = command.telegramUserId ?: return@let false
+                linkTelegramIdentityService?.invoke(code, uid, command.username) != null
+            }
+            val text = buildString {
+                if (linked == true) appendLine("Telegram привязан.")
+                if (linked == false) appendLine("Не удалось привязать код.")
+                appendLine("/chores — список дел")
+                appendLine("/check <id> — отметить дело")
+                appendLine("/balance — долги")
+                appendLine("/help — справка")
+            }
+            return SendMessage(command.chatId.toString(), text.trim())
+        }
+        if (command is HelpCommand) {
+            return SendMessage(
+                command.chatId.toString(),
+                "/chores /check /take /active /inactive /rename /trash /dishes /balance /history /cancel /each",
+            )
+        }
+
+        val personId = personIdResolver.resolve(command)
+            ?: return SendMessage(
+                command.chatId.toString(),
+                "Привяжите Telegram в профиле: /start КОД",
+            )
         val chatId = command.chatId
 
         return when (command) {
-
-            is StartCommand -> null
-            is HelpCommand -> null
-
-            is BalanceCommand -> {
-                val data = getBalance(personId)
-                formatter.balance(chatId, data)
-            }
-
-            is CancelCommand -> {
-                val tx = cancelDebtTransaction(personId)
-                formatter.cancel(chatId, tx)
-            }
-
+            is BalanceCommand -> formatter.balance(chatId, getBalance(personId))
+            is CancelCommand -> formatter.cancel(chatId, cancelDebtTransaction(personId))
             is EachCommand -> {
                 val obligors = if (command.obligors.isEmpty()) {
                     getGroupService(personId).map(Person::id)
                 } else {
                     command.obligors.map(personIdResolver::resolve)
                 }
-                val transaction: Transaction? = eachOwe(
-                    personId,
-                    obligors,
-                    command.amount,
-                    command.reason
-                )
-                if (transaction != null) {
-                    formatter.each(chatId, transaction)
-                } else {
-                    SendMessage(
-                        chatId.toString(),
-                        "Неверно указаны участники транзакции"
-                    )
-                }
+                val transaction = eachOwe(personId, obligors, command.amount, command.reason)
+                if (transaction != null) formatter.each(chatId, transaction)
+                else SendMessage(chatId.toString(), "Неверно указаны участники транзакции")
             }
-
             is SplitCommand -> {
                 val obligors = if (command.obligors == listOf("all")) {
                     getGroupService(personId).map { it.id }
                 } else {
                     command.obligors.map(personIdResolver::resolve)
                 }
-                val transaction = splitDebt(
-                    personId,
-                    obligors,
-                    command.amount,
-                    command.reason
+                val transaction = splitDebt(personId, obligors, command.amount, command.reason)
+                if (transaction != null) formatter.split(chatId, transaction)
+                else SendMessage(chatId.toString(), "Неверно указаны участники транзакции")
+            }
+            is HistoryCommand -> formatter.history(chatId, getHistory(personId, command.days))
+            is ListChoresCommand -> listChores(personId, chatId, checkButtons = true)
+            is CheckChoreCommand -> complete(personId, chatId, command.eventId)
+            is TakeChoreCommand -> take(personId, chatId, command.eventId)
+            is SetChoreActiveCommand -> {
+                val ok = setPersonActiveForChoresService?.invoke(personId, personId, command.active) == true
+                SendMessage(
+                    chatId.toString(),
+                    if (ok) {
+                        if (command.active) "Вам снова назначаются задания" else "Теперь вам не назначаются задания"
+                    } else "Ошибка: вы не найдены среди ответственных",
                 )
-                if (transaction != null) {
-                    formatter.split(chatId, transaction)
-                } else {
-                    SendMessage(
-                        chatId.toString(),
-                        "Неверно указаны участники транзакции"
+            }
+            is RenameChoreCommand -> {
+                val ok = renameChoreService?.invoke(personId, ChoreEventId(command.eventId), command.name) == true
+                SendMessage(chatId.toString(), if (ok) "Переименовано" else "Ошибка: задача не найдена")
+            }
+            is CompleteChoreByCodeCommand -> {
+                val done = completeChoreEventsService?.completeByCode(personId, command.code)
+                SendMessage(
+                    chatId.toString(),
+                    if (done != null) "${command.code} выполнено" else "Задача не найдена",
+                )
+            }
+            is StartCommand, is HelpCommand -> null
+        }
+    }
+
+    private fun listChores(personId: PersonId, chatId: Long, checkButtons: Boolean): SendMessage {
+        val items = getOpenChoresService?.invoke(personId).orEmpty()
+        val text = ChoreReminderFormatter.todoMessage(items, ZoneId.of("Europe/Moscow"))
+            ?: "Нет дел, требующих выполнения."
+        val msg = SendMessage(chatId.toString(), text)
+        if (items.isNotEmpty()) {
+            val prefix = if (checkButtons) "check_" else "take_"
+            val label = if (checkButtons) "Сделано: " else "Взять: "
+            msg.replyMarkup = InlineKeyboardMarkup(
+                items.map { item ->
+                    listOf(
+                        InlineKeyboardButton.builder()
+                            .text(label + item.chore.name)
+                            .callbackData(prefix + item.event.id.value)
+                            .build()
                     )
                 }
-            }
-
-            is HistoryCommand -> {
-                val data = getHistory(personId, command.days)
-                formatter.history(chatId, data)
-            }
+            )
         }
+        return msg
+    }
+
+    private fun complete(personId: PersonId, chatId: Long, eventId: Long?): SendMessage {
+        if (eventId == null) {
+            return SendMessage(chatId.toString(), "Использование: /check <id_события>")
+        }
+        val done = completeChoreEventsService?.invoke(personId, listOf(ChoreEventId(eventId)))
+        val item = done?.firstOrNull()
+        return if (item != null) {
+            SendMessage(chatId.toString(), "Выполнено")
+        } else {
+            SendMessage(chatId.toString(), "Ошибка: событие не найдено")
+        }
+    }
+
+    private fun take(personId: PersonId, chatId: Long, eventId: Long?): SendMessage {
+        if (eventId == null) return listChores(personId, chatId, checkButtons = false)
+        val taken = takeChoreEventService?.invoke(personId, ChoreEventId(eventId))
+        return SendMessage(
+            chatId.toString(),
+            if (taken != null) "Переназначено" else "Ошибка: событие не найдено",
+        )
     }
 }

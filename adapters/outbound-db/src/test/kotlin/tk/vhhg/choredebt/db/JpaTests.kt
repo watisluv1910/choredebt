@@ -1,57 +1,49 @@
 package tk.vhhg.choredebt.db
 
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest
-import org.springframework.boot.persistence.autoconfigure.EntityScan
-import org.springframework.data.jpa.repository.config.EnableJpaRepositories
-import org.springframework.test.context.TestPropertySource
 import tk.vhhg.choredebt.db.entity.DebtOperationEntity
 import tk.vhhg.choredebt.db.entity.PersonEntity
+import tk.vhhg.choredebt.testsupport.PostgresDataJpaTest
 import java.time.Instant
 import kotlin.test.Test
 
-@DataJpaTest
-@EntityScan
-@EnableJpaRepositories
-@TestPropertySource(properties = ["spring.flyway.enabled=false"])
+@Suppress("SpringJavaInjectionPointsAutowiringInspection")
 class JpaTests(
     @Autowired val debtJpaRepository: DebtJpaRepository,
     @Autowired val personJpaRepository: PersonJpaRepository
-) {
+) : PostgresDataJpaTest() {
 
     @Test
     fun peopleGetInserted() {
-        val people = listOf(
-            personJpaRepository.save(
-                PersonEntity(
-                    name = "John",
-                    groupId = 1,
-                    gender = null,
-                    dative = "John",
-                    passwordHash = "",
-                    username = ""
-                )
-            ),
-            personJpaRepository.save(
-                PersonEntity(
-                    name = "Mary",
-                    groupId = 1,
-                    gender = null,
-                    dative = "Mary",
-                    passwordHash = "",
-                    username = ""
-                )
-            ),
-            personJpaRepository.save(
-                PersonEntity(
-                    name = "Josh",
-                    groupId = 1,
-                    gender = null,
-                    dative = "Josh",
-                    passwordHash = "",
-                    username = ""
-                )
-            ),
+        personJpaRepository.save(
+            PersonEntity(
+                name = "John",
+                groupId = 1,
+                gender = null,
+                dative = "John",
+                passwordHash = "",
+                username = ""
+            )
+        )
+        personJpaRepository.save(
+            PersonEntity(
+                name = "Mary",
+                groupId = 1,
+                gender = null,
+                dative = "Mary",
+                passwordHash = "",
+                username = ""
+            )
+        )
+        personJpaRepository.save(
+            PersonEntity(
+                name = "Josh",
+                groupId = 1,
+                gender = null,
+                dative = "Josh",
+                passwordHash = "",
+                username = ""
+            )
         )
         assert(personJpaRepository.findAll().size == 3)
     }

@@ -11,6 +11,7 @@ build/
 .username-mapping.properties
 .rest.properties
 .env
+.env.local
 secrets
 
 ### STS ###

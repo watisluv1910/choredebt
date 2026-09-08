@@ -4,7 +4,6 @@ import divkit.dsl.action
 import divkit.dsl.divanPatch
 import divkit.dsl.patch
 import divkit.dsl.patchChange
-import divkit.dsl.url
 import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
@@ -23,6 +22,17 @@ import tools.jackson.databind.json.JsonMapper
 import java.math.BigDecimal
 import java.math.RoundingMode
 
+/**
+ * Serve authenticated DivKit history paging and command downloads.
+ *
+ * Endpoints:
+ *
+ * - `GET /div/history` – cursor-paginated history card JSON
+ * - `POST /div/command` – `split`, `each`, and `logout`
+ *
+ * Requires `X-App-Version`. History also reads optional `X-Timezone`.
+ *
+ */
 @RestController
 class DebtsDivController(
     private val authRepository: AuthRepository,
@@ -33,6 +43,23 @@ class DebtsDivController(
     private val cardsFactory: DebtsCardFactory,
 ) {
 
+    /**
+     * Return one page of history cards.
+     *
+     * Serves `GET /div/history`. Missing or expired Bearer tokens are `401`.
+     * `limit` defaults to 20 and is clamped to `1..100`. An empty first page
+     * (or a user with no group) returns a single `NoHistoryRow` card.
+     * `reverse=true` places date markers after each day group for chat-style lists.
+     *
+     * @param authorization `Authorization: Bearer` header.
+     * @param appVersion    required `X-App-Version` header.
+     * @param timezone      optional `X-Timezone` offset.
+     * @param cursor        last `transactionId` from the previous page, or `null` for the start.
+     * @param limit         requested page size.
+     * @param reverse       date-marker placement for reverse-layout lists.
+     *
+     * @return card JSON strings and the next cursor.
+     */
     @GetMapping("/div/history")
     fun history(
         @RequestHeader("Authorization") authorization: String?,
@@ -63,6 +90,22 @@ class DebtsDivController(
         )
     }
 
+    /**
+     * Execute a DivKit download command.
+     *
+     * Serves `POST /div/command`. `logout` does not require a token and returns
+     * a patch whose `onAppliedActions` use `choredebt://drop-tokens`.
+     * `split` and `each` require a Bearer token; they parse `amount`,
+     * `reason`, and comma-separated `names`. Amounts may be sums (`1+2`)
+     * with comma or dot decimals, stored as cents. Other command names still require auth
+     * and then return an empty patch.
+     *
+     * @param body          [DivCommand] path string.
+     * @param authorization `Authorization` header (skipped for `logout`).
+     * @param appVersion    required `X-App-Version` header.
+     *
+     * @return DivKit patch JSON.
+     */
     @PostMapping("/div/command")
     fun command(
         @RequestBody body: String,
@@ -112,6 +155,7 @@ class DebtsDivController(
     }
 
     companion object {
+        /** Scale from display units to stored integer cents. */
         const val CENTS_IN_UNIT = 100
     }
 
@@ -139,6 +183,11 @@ class DebtsDivController(
         ?.let { bearer -> authRepository.extractUsernameAndPersonId(bearer) }
 }
 
+/**
+ * Empty DivKit patch used when a `POST /div/command` should not change the card.
+ *
+ * @return patch JSON with a no-op change id `nonexistent`
+ */
 internal fun emptyCommandPatch(): String = JsonMapper.builder().build().writeValueAsString(
     divanPatch {
         patch(
@@ -154,6 +203,13 @@ internal fun emptyCommandPatch(): String = JsonMapper.builder().build().writeVal
     }
 )
 
+/**
+ * Logout patch for `POST /div/command` with name `logout`.
+ *
+ * `onAppliedActions` contain `choredebt://drop-tokens`.
+ *
+ * @return patch JSON that clears client tokens
+ */
 internal fun logoutCommandPatch(): String = JsonMapper.builder().build().writeValueAsString(
     divanPatch {
         patch(
@@ -166,7 +222,7 @@ internal fun logoutCommandPatch(): String = JsonMapper.builder().build().writeVa
             onAppliedActions = listOf(
                 action(
                     logId = "logout",
-                    url = url("choredebt://drop-tokens"),
+                    url = divUrl("choredebt://drop-tokens"),
                 )
             ),
             onFailedActions = emptyList(),

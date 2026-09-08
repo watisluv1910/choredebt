@@ -1,5 +1,10 @@
 package tk.vhhg.choredebt.div
 
+/**
+ * Russian / English UI copy for DivKit cards.
+ *
+ * Some values are percent-encoded for `choredebt://notify?message=` query strings.
+ */
 object Res {
     val try_later_or_update = Translation("Попробуйте позже или обновите приложение", "Try later or update the app")
     val error = Translation("Ошибка", "Error")
@@ -42,10 +47,23 @@ object Res {
     val username = Translation("Имя пользователя", "Username")
     val registration = Translation("Регистрация", "Register")
 }
+/**
+ * One localized string pair used by [Res].
+ *
+ * @param ru Russian text
+ * @param en English text
+ */
 data class Translation(
     val ru: String,
     val en: String,
 ) {
+    /**
+     * Looks up a locale code.
+     *
+     * @param code `ru` or `en`
+     *
+     * @return the matching string, or `null` for any other code
+     */
     operator fun get(code: String): String? {
         return when (code) {
             "ru" -> ru

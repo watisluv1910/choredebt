@@ -5,9 +5,19 @@ import org.telegram.telegrambots.meta.api.methods.send.SendMessage
 import tk.vhhg.choredebt.model.*
 import kotlin.math.absoluteValue
 
+/**
+ * Builds Russian Telegram replies for debt commands.
+ *
+ * Amounts are formatted as markdown code spans `` `d,dd` `` using the
+ * absolute value in cents. Person names and reasons are markdown-escaped
+ * where interpolated. Zero balances and empty histories get short fallback
+ * sentences.
+ *
+ */
 @Component
 class MessageFormatter {
     companion object {
+        /** Multiplier from major currency units to integer cents. */
         const val CENTS_IN_UNIT = 100
     }
 
@@ -24,6 +34,14 @@ class MessageFormatter {
         return escaped
     }
 
+    /**
+     * Format pairwise balances, omitting zero amounts.
+     *
+     * @param chatId Telegram chat to reply in.
+     * @param balances group balances; entries with amount `0` are skipped.
+     *
+     * @return `Долгов нет` when nothing remains, otherwise a line per pair.
+     */
     fun balance(chatId: Long, balances: List<Balance>): SendMessage {
         val positiveBalances = balances.filter { it.amount != 0L }
         if (positiveBalances.isEmpty()) {
@@ -56,6 +74,14 @@ class MessageFormatter {
         return SendMessage(chatId.toString(), text.trim())
     }
 
+    /**
+     * Confirm cancellation of the last debt transaction.
+     *
+     * @param chatId Telegram chat to reply in.
+     * @param tx cancelled operations, or `null` when the user cannot cancel.
+     *
+     * @return refusal message, or a listing of removed operations.
+     */
     fun cancel(chatId: Long, tx: List<DebtOperation>?): SendMessage {
         if (tx == null) {
             return SendMessage(
@@ -74,6 +100,14 @@ class MessageFormatter {
         return SendMessage(chatId.toString(), text)
     }
 
+    /**
+     * Describe a split transaction (amount divided among participants).
+     *
+     * @param chatId Telegram chat to reply in.
+     * @param tx created transaction; empty `body` yields `Нет операций`.
+     *
+     * @return formatted split summary.
+     */
     fun split(chatId: Long, tx: Transaction): SendMessage {
         val ops = tx.body
         if (ops.isEmpty()) {
@@ -99,6 +133,14 @@ class MessageFormatter {
         return SendMessage(chatId.toString(), text.trim())
     }
 
+    /**
+     * Describe an each-owes transaction (same amount per participant).
+     *
+     * @param chatId Telegram chat to reply in.
+     * @param tx created transaction; empty `body` yields `Нет операций`.
+     *
+     * @return formatted each-owes summary.
+     */
     fun each(chatId: Long, tx: Transaction): SendMessage {
         val ops = tx.body
         if (ops.isEmpty()) {
@@ -124,6 +166,14 @@ class MessageFormatter {
         return SendMessage(chatId.toString(), text.trim())
     }
 
+    /**
+     * Render a list of debt operations, each prefixed with `createdAt` plus 6 hours.
+     *
+     * @param chatId Telegram chat to reply in.
+     * @param ops history rows.
+     *
+     * @return `История пуста` when `ops` is empty.
+     */
     fun history(chatId: Long, ops: List<DebtOperation>): SendMessage {
         if (ops.isEmpty()) {
             return SendMessage(chatId.toString(), "История пуста")
@@ -177,6 +227,10 @@ class MessageFormatter {
             amount.absoluteValue % CENTS_IN_UNIT
         )
 
+    /**
+     * Choose display order: person1 first for positive chore/debt amounts,
+     * or for negative return amounts.
+     */
     private fun isPerson1First(op: DebtOperation) =
         op.amount > 0L && op.operationType in listOf(
             OperationType.CHORE,

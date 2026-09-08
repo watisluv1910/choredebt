@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<body>
+<div class="history-stack" th:fragment="panel" id="history-root">
+    <section class="panel">
+        <div class="panel-header history-toolbar">
+            <details class="history-filter" th:attr="open=${filter.expanded} ? 'open' : null">
+                <summary>
+          <span class="history-filter-chevron" aria-hidden="true">
+            <svg viewBox="0 0 20 20" focusable="false">
+              <path d="M5.2 7.1 10 12.4 14.8 7.1Z" fill="currentColor"/>
+            </svg>
+          </span>
+                    Фильтр
+                </summary>
+                <form class="history-filter-form" method="get" action="/app/history"
+                      data-hx-get="/app/history" data-hx-target="#history-root" data-hx-swap="outerHTML"
+                      data-hx-push-url="true">
+                    <input type="hidden" name="expanded" value="1">
+                    <div class="history-fields">
+                        <label class="field">
+                            <span>Автор операции</span>
+                            <select name="author">
+                                <option value="" th:selected="${#strings.isEmpty(filter.authorRaw)}">Все</option>
+                                <option th:each="m : ${members}"
+                                        th:value="${T(tk.vhhg.choredebt.web.WebFormats).personId(m)}"
+                                        th:selected="${filter.authorId != null and filter.authorId == T(tk.vhhg.choredebt.web.WebFormats).personId(m)}"
+                                        th:text="${m.name}">имя
+                                </option>
+                            </select>
+                        </label>
+                        <label class="field">
+                            <span>Участник</span>
+                            <select name="participant">
+                                <option value="" th:selected="${#strings.isEmpty(filter.participantRaw)}">Все</option>
+                                <option th:each="m : ${members}"
+                                        th:value="${T(tk.vhhg.choredebt.web.WebFormats).personId(m)}"
+                                        th:selected="${filter.participantId != null and filter.participantId == T(tk.vhhg.choredebt.web.WebFormats).personId(m)}"
+                                        th:text="${m.name}">имя
+                                </option>
+                            </select>
+                        </label>
+                    </div>
+                    <div class="history-fields">
+                        <div class="field">
+                            <span>Дата и время с</span>
+                            <div class="datetime-field">
+                <span class="datetime-shell">
+                  <span class="datetime-ghost" aria-hidden="true" th:with="filled=${filter.fromRaw} ?: ''">
+                    <span class="datetime-ghost-filled" th:if="${!#strings.isEmpty(filled)}" th:text="${filled}"></span>
+                    <span class="datetime-ghost-rest"
+                          th:text="${#strings.length(filled) >= 16 ? '' : #strings.substring('дд.мм.гггг чч:мм', #strings.length(filled))}">дд.мм.гггг чч:мм</span>
+                  </span>
+                  <input class="history-datetime" type="text" name="from" autocomplete="off" spellcheck="false"
+                         inputmode="numeric" maxlength="16" aria-label="Дата и время с, формат дд.мм.гггг чч:мм"
+                         th:value="${filter.fromRaw}">
+                </span>
+                                <button class="icon-button datetime-calendar-btn" type="button"
+                                        title="Выбрать дату и время" aria-label="Календарь для даты и времени с">
+                  <span class="datetime-picker-icon" aria-hidden="true">
+                    <svg viewBox="0 0 20 20" focusable="false">
+                      <rect x="3.2" y="4.5" width="13.6" height="12.3" rx="2" fill="none" stroke="currentColor"
+                            stroke-width="1.6"/>
+                      <path d="M3.2 8.2h13.6M7 3.2v3M13 3.2v3" fill="none" stroke="currentColor" stroke-width="1.6"
+                            stroke-linecap="round"/>
+                    </svg>
+                  </span>
+                                </button>
+                                <input class="history-datetime-cal" type="datetime-local" step="60" tabindex="-1"
+                                       aria-hidden="true">
+                            </div>
+                        </div>
+                        <div class="field">
+                            <span>Дата и время по</span>
+                            <div class="datetime-field">
+                <span class="datetime-shell">
+                  <span class="datetime-ghost" aria-hidden="true" th:with="filled=${filter.toRaw} ?: ''">
+                    <span class="datetime-ghost-filled" th:if="${!#strings.isEmpty(filled)}" th:text="${filled}"></span>
+                    <span class="datetime-ghost-rest"
+                          th:text="${#strings.length(filled) >= 16 ? '' : #strings.substring('дд.мм.гггг чч:мм', #strings.length(filled))}">дд.мм.гггг чч:мм</span>
+                  </span>
+                  <input class="history-datetime" type="text" name="to" autocomplete="off" spellcheck="false"
+                         inputmode="numeric" maxlength="16" aria-label="Дата и время по, формат дд.мм.гггг чч:мм"
+                         th:value="${filter.toRaw}">
+                </span>
+                                <button class="icon-button datetime-calendar-btn" type="button"
+                                        title="Выбрать дату и время" aria-label="Календарь для даты и времени по">
+                  <span class="datetime-picker-icon" aria-hidden="true">
+                    <svg viewBox="0 0 20 20" focusable="false">
+                      <rect x="3.2" y="4.5" width="13.6" height="12.3" rx="2" fill="none" stroke="currentColor"
+                            stroke-width="1.6"/>
+                      <path d="M3.2 8.2h13.6M7 3.2v3M13 3.2v3" fill="none" stroke="currentColor" stroke-width="1.6"
+                            stroke-linecap="round"/>
+                    </svg>
+                  </span>
+                                </button>
+                                <input class="history-datetime-cal" type="datetime-local" step="60" tabindex="-1"
+                                       aria-hidden="true">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="form-actions">
+                        <a class="secondary" href="/app/history?expanded=1"
+                           data-hx-get="/app/history?expanded=1" data-hx-target="#history-root"
+                           data-hx-swap="outerHTML" data-hx-push-url="true">Сбросить</a>
+                        <button type="submit">Показать</button>
+                    </div>
+                </form>
+            </details>
+            <button class="secondary history-cancel-open" type="button" data-history-cancel-open
+                    aria-haspopup="dialog" aria-controls="history-cancel-dialog">Отменить последнюю операцию
+            </button>
+        </div>
+    </section>
+    <dialog class="history-modal" id="history-cancel-dialog">
+        <div class="history-modal-body" th:if="${cancellable != null}">
+            <strong>Отменить последнюю операцию?</strong>
+            <p class="cancel-reason" th:if="${!#strings.isEmpty(cancellable[0].reason)}"
+               th:text="${cancellable[0].reason}"></p>
+            <p class="history-value" th:text="${T(tk.vhhg.choredebt.web.WebFormats).addedAt(cancellable[0].createdAt)}">
+                time</p>
+            <ul class="history-ops">
+                <li th:each="op : ${cancellable}"
+                    th:text="${T(tk.vhhg.choredebt.web.WebFormats).operationLine(op)}"></li>
+            </ul>
+            <form class="history-modal-actions" method="post" action="/app/history/cancel"
+                  data-hx-post="/app/history/cancel" data-hx-target="#history-root" data-hx-swap="outerHTML"
+                  data-hx-disabled-elt="find button[type=submit]">
+                <input type="hidden" name="_csrf" th:value="${csrfToken}">
+                <input type="hidden" name="author" th:value="${filter.authorRaw}">
+                <input type="hidden" name="participant" th:value="${filter.participantRaw}">
+                <input type="hidden" name="from" th:value="${filter.fromRaw}">
+                <input type="hidden" name="to" th:value="${filter.toRaw}">
+                <input type="hidden" name="expanded" value="1" th:if="${filter.expanded}">
+                <button class="secondary" type="button" data-history-cancel-close>Закрыть</button>
+                <button type="submit">Подтвердить</button>
+            </form>
+        </div>
+        <div class="history-modal-body" th:if="${cancellable == null}">
+            <strong>Нечего отменять</strong>
+            <p>Вы не можете отменить последнюю операцию</p>
+            <div class="history-modal-actions">
+                <button class="secondary" type="button" data-history-cancel-close>Понятно</button>
+            </div>
+        </div>
+    </dialog>
+    <section class="panel">
+        <div class="panel-header">
+            <div class="panel-heading">
+                <h2 class="panel-title"><span class="panel-icon" aria-hidden="true">📋</span>Операции</h2>
+                <p class="panel-description">Последние долговые операции группы</p>
+            </div>
+        </div>
+        <div class="panel-body">
+            <div class="message is-ok" role="status" th:if="${cancelNotice == 'ok'}">
+                <strong>Отменена последняя операция</strong>
+                <p class="cancel-reason" th:if="${cancelledReason != null and !cancelledReason.isEmpty()}"
+                   th:text="${cancelledReason}"></p>
+                <ul class="cancel-ops" th:if="${cancelledLines != null and !cancelledLines.isEmpty()}">
+                    <li th:each="line : ${cancelledLines}" th:text="${line}"></li>
+                </ul>
+                <p class="cancel-count" th:if="${cancelledLines != null}">Удалено записей: <span
+                        th:text="${#lists.size(cancelledLines)}">0</span></p>
+            </div>
+            <p class="error" role="status" th:if="${cancelNotice == 'denied'}">Вы не можете отменить последнюю
+                операцию</p>
+            <div th:if="${page.items.isEmpty()}" class="empty-state">
+                <span aria-hidden="true">📭</span>
+                <th:block th:if="${filter.active}">Ничего не найдено</th:block>
+                <th:block th:unless="${filter.active}">История пуста</th:block>
+            </div>
+            <ul class="history-list" th:unless="${page.items.isEmpty()}">
+                <li class="history-card" th:each="tx : ${page.items}">
+                    <div class="history-block history-reason">
+                        <span class="history-label">Описание</span>
+                        <p class="history-value" th:text="${#strings.isEmpty(tx.reason) ? '—' : tx.reason}">причина</p>
+                    </div>
+                    <div class="history-block">
+                        <span class="history-label">Время добавления</span>
+                        <p class="history-value" th:text="${T(tk.vhhg.choredebt.web.WebFormats).addedAt(tx.createdAt)}">
+                            time</p>
+                    </div>
+                    <div class="history-block">
+                        <span class="history-label">Операции</span>
+                        <ul class="history-ops">
+                            <li th:each="op : ${tx.operations}"
+                                th:text="${T(tk.vhhg.choredebt.web.WebFormats).operationLine(op)}"></li>
+                        </ul>
+                    </div>
+                </li>
+            </ul>
+            <p class="pager" th:if="${page.nextCursor != null}">
+                <a class="nav-link"
+                   th:href="@{/app/history(cursor=${page.nextCursor}, author=${filter.authorRaw}, participant=${filter.participantRaw}, from=${filter.fromRaw}, to=${filter.toRaw}, expanded=${filter.expanded ? 1 : null})}">Дальше</a>
+            </p>
+        </div>
+    </section>
+</div>
+</body>
+</html>

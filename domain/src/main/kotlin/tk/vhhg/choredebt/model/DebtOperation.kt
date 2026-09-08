@@ -3,14 +3,28 @@ package tk.vhhg.choredebt.model
 import java.time.Instant
 
 /**
- * One directed obligation between two people in a group.
+ * Represents one directed obligation between two people in a group.
  *
- * [person1] / [person2] are ordered by id (`person1.id < person2.id`). Who owes whom is derived from
- * the sign of [amount]:
- * - `amount > 0` → person2 owes person1 (`lender = person1`, `obligor = person2`)
- * - `amount < 0` → person1 owes person2 (`lender = person2`, `obligor = person1`)
+ * `person1` / `person2` are ordered by id (`person1.id < person2.id`),
+ * matching repository calls where `personId < obligorId`. Who owes whom is
+ * derived from the sign of `amount` (cents):
  *
- * Presentation code (e.g. history rows) performs that derivation; this model stores the signed pair as-is.
+ * - `amount > 0` – `person2` owes `person1`
+ *   (`lender = person1`, `obligor = person2`).
+ * - `amount < 0` – `person1` owes `person2`
+ *   (`lender = person2`, `obligor = person1`).
+ *
+ * Presentation code (for example history rows) performs that derivation; this model
+ * stores the signed pair as-is. Construction throws [IllegalArgumentException]
+ * when the person ids are not strictly increasing. Other fields:
+ *
+ * - `transactionId` – groups rows written together as one logical split.
+ * - `cancelled` – optional cancellation marker; `null` means the
+ *   operation is not cancelled.
+ * - `hasCorrespondingDebt` – `true` when this [RETURN][OperationType.RETURN]
+ *   is the first half of a two-row split that also records a following
+ *   [DEBT][OperationType.DEBT] after the previous balance is fully repaid.
+ *
  */
 data class DebtOperation(
     val id: Long,

@@ -240,4 +240,71 @@ class CommandParsingTests {
         assertEquals(10000L, cmd.amount)
         assertEquals("test", cmd.reason)
     }
+
+    @Test
+    fun testChoresCommand() {
+        val cmd = parser.parse(buildUpdate("/chores"))
+        assertTrue(cmd is ListChoresCommand)
+    }
+
+    @Test
+    fun testCheckCommand() {
+        val cmd = parser.parse(buildUpdate("/check 12"))
+        assertTrue(cmd is CheckChoreCommand)
+        assertEquals(12L, cmd.eventId)
+    }
+
+    @Test
+    fun testStartWithLinkCode() {
+        val cmd = parser.parse(buildUpdate("/start ABCDEF"))
+        assertTrue(cmd is StartCommand)
+        assertEquals("ABCDEF", cmd.linkCode)
+    }
+
+    @Test
+    fun testTakeCommand() {
+        val cmd = parser.parse(buildUpdate("/take 9"))
+        assertTrue(cmd is TakeChoreCommand)
+        assertEquals(9L, cmd.eventId)
+    }
+
+    @Test
+    fun testActiveAndInactiveCommands() {
+        val active = parser.parse(buildUpdate("/active"))
+        assertTrue(active is SetChoreActiveCommand && active.active)
+        val inactive = parser.parse(buildUpdate("/inactive"))
+        assertTrue(inactive is SetChoreActiveCommand && !inactive.active)
+    }
+
+    @Test
+    fun testRenameAndAliasCommands() {
+        val rename = parser.parse(buildUpdate("/rename 4 Кухня"))
+        assertTrue(rename is RenameChoreCommand)
+        assertEquals(4L, rename.eventId)
+        assertEquals("Кухня", rename.name)
+        val trash = parser.parse(buildUpdate("/trash"))
+        assertTrue(trash is CompleteChoreByCodeCommand && trash.code == "trash")
+        val dishes = parser.parse(buildUpdate("/dishes"))
+        assertTrue(dishes is CompleteChoreByCodeCommand && dishes.code == "dishes")
+    }
+
+    @Test
+    fun testChoreCallbacks() {
+        val check = parser.parse(callbackUpdate("check_12"))
+        assertTrue(check is CheckChoreCommand)
+        assertEquals(12L, check.eventId)
+        val take = parser.parse(callbackUpdate("take_8"))
+        assertTrue(take is TakeChoreCommand)
+        assertEquals(8L, take.eventId)
+    }
+
+    private fun callbackUpdate(data: String): Update {
+        val update = Update()
+        val query = org.telegram.telegrambots.meta.api.objects.CallbackQuery()
+        query.data = data
+        query.from = User().apply { userName = "tester"; id = 42L }
+        query.message = Message().apply { chat = Chat().apply { id = 1L } }
+        update.callbackQuery = query
+        return update
+    }
 }

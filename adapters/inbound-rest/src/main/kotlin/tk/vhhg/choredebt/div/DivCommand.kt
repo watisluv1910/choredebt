@@ -1,9 +1,24 @@
 package tk.vhhg.choredebt.div
 import java.net.URLDecoder
+
+/**
+ * Path-form command used by `PATCH /div` and `POST /div/command`.
+ *
+ * Wire format is `name/key/value/key/value/...` with values URL-decoded.
+ * Typical names: `lr` (auth), `split`, `each`, `logout`.
+ *
+ * @param name first path segment (command id)
+ * @param parts remaining key/value pairs
+ */
 class DivCommand(
     val name: String,
     private val parts: Map<String, String>
 ) {
+    /**
+     * Parses a path string into [name] and [get].
+     *
+     * @param str raw body, e.g. `lr/lr/l/username/alice/password/secret/grp/`
+     */
     constructor(str: String) : this(
         str.substringBefore("/"),
         buildMap {
@@ -14,12 +29,19 @@ class DivCommand(
         }
     )
 
-    constructor(name: String, builderAction: MutableMap<String, String>.() -> Unit) : this(
-        name,
-        mutableMapOf<String, String>().apply(builderAction)
-    )
-
+    /**
+     * Returns a decoded path part, or `null` if absent.
+     *
+     * @param part key such as `username`, `amount`, `names`
+     *
+     * @return decoded value
+     */
     operator fun get(part: String): String? = parts[part]
+
+    /**
+     * DivKit download URL for this command: `div-action://download?url=` plus
+     * `/key/@{encodeUri(value)}` segments.
+     */
     val action: String get() = buildString {
         append("div-action://download?url=$name")
         for (part in parts) {

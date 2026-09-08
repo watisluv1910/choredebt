@@ -9,12 +9,18 @@ import tk.vhhg.choredebt.model.HistoryTransaction
 import java.time.ZoneOffset
 
 /**
- * One history list row for a single [HistoryTransaction].
+ * One history list row for a single [tk.vhhg.choredebt.model.HistoryTransaction].
  *
  * Layout (top → bottom): centered reason, 2px black separator, left-aligned operation lines
  * (`должен` / `вернул`), left-aligned shared timestamp. No cancellation UI.
  *
- * [withExplicitOffset] adds a GMT±N suffix (used for the SSE/disk-cached latest row).
+ * `withExplicitOffset` adds a GMT±N suffix (used for the SSE/disk-cached latest row).
+ *
+ * @param tx transaction to render
+ * @param zone offset for the timestamp
+ * @param withExplicitOffset `true` to append `GMT±N`
+ *
+ * @return DivKit tree (`id` `historyRow_<transactionId>`)
  */
 internal fun DivScope.HistoryRow(
     tx: HistoryTransaction,

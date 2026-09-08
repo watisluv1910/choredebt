@@ -262,6 +262,71 @@ class DebtServicesTest {
     }
 
     @Test
+    fun testDebtorChargingCreditorWritesOff() {
+        groups[PersonId(1)] = GroupId(1)
+        groups[PersonId(2)] = GroupId(1)
+
+        // user1 owes user2 1000 (user2 charged user1)
+        eachOweService.invoke(PersonId(2), listOf(PersonId(1)), 1000, "loan")
+        assert(
+            getBalanceService.invoke(PersonId(1)).find {
+                it.person1.id == PersonId(1) && it.person2.id == PersonId(2)
+            }?.amount == -1000L
+        ) {
+            repo.getGroupBalance(PersonId(1), GroupId(1)).joinToString()
+        }
+
+        // user1 paid 500 for user2 and assigns that debt to user2
+        val tx = eachOweService.invoke(PersonId(1), listOf(PersonId(2)), 500, "groceries")!!
+        assert(tx.body.size == 1) {
+            tx.body.joinToString(prefix = "[\n", postfix = "\n]", separator = "\n")
+        }
+        assert(tx.body[0].operationType == OperationType.RETURN)
+        assert(tx.body[0].amount == 500L)
+
+        assert(
+            getBalanceService.invoke(PersonId(1)).find {
+                it.person1.id == PersonId(1) && it.person2.id == PersonId(2)
+            }?.amount == -500L
+        ) {
+            repo.getGroupBalance(PersonId(1), GroupId(1)).joinToString()
+        }
+    }
+
+    @Test
+    fun testDebtorChargingCreditorWritesOffWhenDebtorHasHigherId() {
+        groups[PersonId(1)] = GroupId(1)
+        groups[PersonId(2)] = GroupId(1)
+
+        val user1 = PersonId(2)
+        val user2 = PersonId(1)
+
+        eachOweService.invoke(user2, listOf(user1), 1000, "loan")
+        assert(
+            getBalanceService.invoke(user1).find {
+                it.person1.id == PersonId(1) && it.person2.id == PersonId(2)
+            }?.amount == 1000L
+        ) {
+            repo.getGroupBalance(user1, GroupId(1)).joinToString()
+        }
+
+        val tx = eachOweService.invoke(user1, listOf(user2), 500, "groceries")!!
+        assert(tx.body.size == 1) {
+            tx.body.joinToString(prefix = "[\n", postfix = "\n]", separator = "\n")
+        }
+        assert(tx.body[0].operationType == OperationType.RETURN)
+        assert(tx.body[0].amount == -500L)
+
+        assert(
+            getBalanceService.invoke(user1).find {
+                it.person1.id == PersonId(1) && it.person2.id == PersonId(2)
+            }?.amount == 500L
+        ) {
+            repo.getGroupBalance(user1, GroupId(1)).joinToString()
+        }
+    }
+
+    @Test
     fun testHasAllBalances() {
         groups[PersonId(1)] = GroupId(1)
         groups[PersonId(2)] = GroupId(1)

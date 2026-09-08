@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/shell :: head}">
+  <title>ChoreDebt</title>
+</head>
+<body>
+<main class="page-shell">
+  <header th:replace="~{fragments/shell :: header}"></header>
+  <section class="panel leaderboard-panel" aria-labelledby="leaderboard-title">
+    <div class="panel-header">
+      <div class="panel-heading">
+        <h2 class="panel-title" id="leaderboard-title"><span class="panel-icon" aria-hidden="true">🏆</span>Лидерборд</h2>
+        <p class="panel-description">Количество выполненных дел каждым участником</p>
+      </div>
+      <span class="leaderboard-period">За всё время</span>
+    </div>
+    <div class="leaderboard-table-wrap">
+      <table class="leaderboard-table">
+        <thead>
+          <tr>
+            <th scope="col">Дело</th>
+            <th scope="col">Чаще всего делал</th>
+            <th class="leaderboard-count" scope="col">Раз</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr th:each="e : ${entries}">
+            <th scope="row" th:text="${e.choreName}"></th>
+            <td class="leaderboard-person" th:text="${e.personName}"></td>
+            <td class="leaderboard-count" th:text="${e.doneCount}"></td>
+          </tr>
+          <tr th:if="${#lists.isEmpty(entries)}"><td colspan="3">Статистика пока пуста.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
+<th:block th:replace="~{fragments/shell :: theme}"></th:block>
+<script th:replace="~{fragments/shell :: live}"></script>
+</body>
+</html>

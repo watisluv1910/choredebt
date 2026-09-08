@@ -9,6 +9,18 @@ import tk.vhhg.choredebt.port.GroupCodeChangedPort
 import tk.vhhg.choredebt.port.GroupDebtsChangedPort
 import tk.vhhg.choredebt.service.GetGroupService
 
+/**
+ * Pushes DivKit live updates when group debts or the group join code change.
+ *
+ * SSE event names:
+ *
+ * - `debts.update` — [tk.vhhg.choredebt.div.sse.DebtsUpdate]
+ * - `profile.update` — [tk.vhhg.choredebt.div.sse.ProfileUpdate]
+ *
+ * @param getGroupService members who should receive the event
+ * @param cardsFactory rebuilt card JSON
+ * @param sseHub delivery to `GET /div/sse` emitters
+ */
 @Component
 class DivLiveUpdateListener(
     private val getGroupService: GetGroupService,
@@ -16,6 +28,11 @@ class DivLiveUpdateListener(
     private val sseHub: SseHub,
 ) : GroupDebtsChangedPort, GroupCodeChangedPort {
 
+    /**
+     * Rebuilds each member's debts card and latest history, then sends `debts.update`.
+     *
+     * @param groupId group whose balances changed
+     */
     override fun onGroupDebtsChanged(groupId: GroupId) {
         val members = getGroupService(groupId)
         for (member in members) {
@@ -31,6 +48,15 @@ class DivLiveUpdateListener(
         }
     }
 
+    /**
+     * Sends `profile.update` with a new profile card.
+     *
+     * When `refreshSplitter` is `true`, the payload also includes a rebuilt
+     * splitter widget (new member joined).
+     *
+     * @param groupId group whose disposable code changed
+     * @param refreshSplitter whether to include `splitterWidget` in the payload
+     */
     override fun onGroupCodeChanged(groupId: GroupId, refreshSplitter: Boolean) {
         for (member in getGroupService(groupId)) {
             sseHub.send(

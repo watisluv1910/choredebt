@@ -17,7 +17,7 @@ dependencies {
     implementation("org.bouncycastle:bcprov-jdk18on:1.84")
     implementation("com.yandex.divkit.kotlin-json-builder:divan-dsl:32.45.0")
     testImplementation(kotlin("test"))
-    testImplementation("com.h2database:h2")
+    testImplementation(project(":test-support"))
     testImplementation("org.springframework.boot:spring-boot-starter-data-jpa-test")
     testImplementation("org.jetbrains.kotlin:kotlin-reflect:2.2.20")
 }

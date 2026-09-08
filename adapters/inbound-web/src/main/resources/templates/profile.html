@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/shell :: head}">
+  <title>ChoreDebt</title>
+</head>
+<body>
+<main class="page-shell">
+  <header th:replace="~{fragments/shell :: header}"></header>
+  <div class="stack">
+    <section class="panel">
+      <div class="panel-header">
+        <div class="panel-heading">
+          <h2 class="panel-title"><span class="panel-icon" aria-hidden="true">👤</span>Аккаунт</h2>
+          <p class="panel-description">Данные профиля, привязка Telegram и участие в распределении дел</p>
+        </div>
+      </div>
+      <div class="panel-body">
+        <div class="profile-facts">
+          <p>Пользователь: <strong th:text="${currentUser.username}"></strong></p>
+          <p>Код группы: <strong th:text="${groupCode}"></strong></p>
+          <div class="profile-telegram-code">
+            <span>Код привязки Telegram: <strong th:text="${telegramCode}"></strong></span>
+            <form method="post" action="/app/profile/telegram">
+              <input type="hidden" name="_csrf" th:value="${csrfToken}">
+              <button class="icon-button profile-code-refresh" type="submit"
+                      title="Обновить код" aria-label="Обновить код привязки Telegram">
+                <span aria-hidden="true">↻</span>
+              </button>
+            </form>
+          </div>
+          <p class="hint">Отправьте боту <code>/start КОД</code></p>
+        </div>
+        <div class="profile-participation">
+          <span>
+            <strong>Участие в делах</strong>
+            <small>Разрешить назначать вам новые дела</small>
+          </span>
+          <form class="participation-toggle-form" method="post" action="/app/profile/chores-active">
+            <input type="hidden" name="_csrf" th:value="${csrfToken}">
+            <button class="toggle-button participation-toggle"
+                    th:classappend="${choreActive} ? ' is-active'"
+                    type="submit" name="active" th:value="${!choreActive}"
+                    role="switch" th:attr="aria-checked=${choreActive}"
+                    aria-label="Участие в распределении дел">
+              <span class="participation-toggle-track" aria-hidden="true">
+                <span class="participation-toggle-knob"></span>
+              </span>
+              <span th:text="${choreActive ? 'Активен' : 'Неактивен'}">Активен</span>
+            </button>
+          </form>
+        </div>
+        <div class="profile-participation" th:if="${settings != null}">
+          <span>
+            <strong>Штрафы</strong>
+            <small>Автоматически начислять штрафы за просроченные дела</small>
+          </span>
+          <form class="participation-toggle-form" method="post" action="/app/profile/penalty-enabled">
+            <input type="hidden" name="_csrf" th:value="${csrfToken}">
+            <button class="toggle-button participation-toggle"
+                    th:classappend="${settings.penaltyEnabled} ? ' is-active'"
+                    type="submit" name="enabled" th:value="${!settings.penaltyEnabled}"
+                    role="switch" th:attr="aria-checked=${settings.penaltyEnabled}"
+                    aria-label="Автоматические штрафы">
+              <span class="participation-toggle-track" aria-hidden="true">
+                <span class="participation-toggle-knob"></span>
+              </span>
+              <span th:text="${settings.penaltyEnabled ? 'Включены' : 'Выключены'}">Выключены</span>
+            </button>
+          </form>
+        </div>
+      </div>
+    </section>
+    <section class="panel" th:if="${settings != null}">
+      <div class="panel-header">
+        <div class="panel-heading">
+          <h2 class="panel-title"><span class="panel-icon" aria-hidden="true">⏰</span>Напоминания</h2>
+          <p class="panel-description">Расписание уведомлений о делах и параметры автоматических штрафов</p>
+        </div>
+      </div>
+      <div class="panel-form">
+        <form method="post" action="/app/profile/settings">
+          <input type="hidden" name="_csrf" th:value="${csrfToken}">
+          <label class="field">
+            <span>Часовой пояс</span>
+            <select name="timezone">
+              <option th:each="timezone : ${timezones}" th:value="${timezone.id}"
+                      th:text="${timezone.label}" th:selected="${timezone.id == settings.zoneId.id}"></option>
+            </select>
+          </label>
+          <label class="field"><span>Час напоминания</span><input name="reminderHour" type="number" min="0" max="23" th:value="${settings.reminderHour}"></label>
+          <label class="field"><span>Telegram chat id группы</span><input name="telegramGroupChatId" th:value="${settings.telegramGroupChatId}"></label>
+          <div class="form-actions">
+            <button class="primary-button" type="submit">Сохранить</button>
+          </div>
+        </form>
+      </div>
+    </section>
+  </div>
+</main>
+<th:block th:replace="~{fragments/shell :: theme}"></th:block>
+</body>
+</html>

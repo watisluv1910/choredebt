@@ -1,26 +1,20 @@
 package tk.vhhg.choredebt.db
 
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest
-import org.springframework.boot.persistence.autoconfigure.EntityScan
 import org.springframework.context.annotation.Import
-import org.springframework.data.jpa.repository.config.EnableJpaRepositories
-import org.springframework.test.context.TestPropertySource
 import tk.vhhg.choredebt.db.entity.ThemeEntity
 import tk.vhhg.choredebt.model.Theme
 import tk.vhhg.choredebt.port.ThemeRepository
+import tk.vhhg.choredebt.testsupport.PostgresDataJpaTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-@DataJpaTest
-@EntityScan
-@EnableJpaRepositories
-@TestPropertySource(properties = ["spring.flyway.enabled=false"])
 @Import(ThemeRepositoryImpl::class)
+@Suppress("SpringJavaInjectionPointsAutowiringInspection")
 class ThemeRepositoryTest(
     @Autowired val themeRepo: ThemeRepository,
     @Autowired val themeJpaRepository: ThemeJpaRepository,
-) {
+) : PostgresDataJpaTest() {
 
     @Test
     fun findAllReturnsSeededPaletteColors() {

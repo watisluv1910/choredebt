@@ -1,3 +1,5 @@
+@file:Suppress("JpaDataSourceORMInspection")
+
 package tk.vhhg.choredebt.db.entity
 
 import jakarta.persistence.Column
@@ -9,6 +11,14 @@ import jakarta.persistence.SequenceGenerator
 import jakarta.persistence.Table
 import tk.vhhg.choredebt.model.Theme
 
+/**
+ * JPA mapping of [Theme] onto the `themes` table.
+ *
+ * One UI color palette. Columns are hex color strings
+ * (`primary_color`, `secondary_color`, `on_primary`,
+ * `on_secondary`, `error_color`, `no_error`).
+ *
+ */
 @Entity
 @Table(name = "themes")
 class ThemeEntity(
@@ -37,6 +47,11 @@ class ThemeEntity(
     val noError: String,
 )
 
+/**
+ * Maps this row to [Theme].
+ *
+ * @return domain palette (id is not part of [Theme]).
+ */
 fun ThemeEntity.toTheme() = Theme(
     primary = primaryColor,
     secondary = secondaryColor,

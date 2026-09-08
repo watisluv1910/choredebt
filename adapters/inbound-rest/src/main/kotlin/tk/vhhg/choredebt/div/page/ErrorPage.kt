@@ -3,9 +3,17 @@ package tk.vhhg.choredebt.div.page
 import divkit.dsl.*
 import divkit.dsl.scope.DivScope
 import tk.vhhg.choredebt.div.Res
+import tk.vhhg.choredebt.div.divUrl
 import tk.vhhg.choredebt.div.onPrimaryTextColor
 import tk.vhhg.choredebt.div.template.wideButton
 
+/**
+ * Fallback card when the DivKit client cannot load a screen.
+ *
+ * Retry uses `choredebt://retry`.
+ *
+ * @return centered error column
+ */
 fun DivScope.ErrorPage() = column(
     itemSpacing = 16,
     height = matchParentSize(),
@@ -31,7 +39,7 @@ fun DivScope.ErrorPage() = column(
             text = Res.retry.ru,
             action = action(
                 logId = "retry_on_error",
-                url = url("choredebt://retry")
+                url = divUrl("choredebt://retry")
             )
         ) + textProps(
             width = wrapContentSize(),

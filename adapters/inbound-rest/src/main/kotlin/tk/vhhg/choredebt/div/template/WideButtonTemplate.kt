@@ -1,3 +1,6 @@
+/**
+ * Full-width rounded button template `wide-button` (secondary fill, centered 24sp text).
+ */
 package tk.vhhg.choredebt.div.template
 
 import divkit.dsl.scope.DivScope

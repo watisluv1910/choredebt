@@ -15,6 +15,19 @@ import tk.vhhg.choredebt.port.AuthRepository
 import tk.vhhg.choredebt.model.AuthResult
 import tools.jackson.databind.json.JsonMapper
 
+/**
+ * Serve DivKit auth card, token patch, and SSE bootstrap for the native client.
+ *
+ * Endpoints:
+ *
+ * - `GET /div/auth` – unauthenticated register / login / restore card
+ * - `PATCH /div` – login / register / restore via [DivCommand] `lr`
+ * - `GET /div/sse` – `text/event-stream`; first event name is `snapshot`
+ *
+ * Clients send required `X-App-Version` on every call. `GET /div/sse` also accepts
+ * optional `X-Timezone` ([tk.vhhg.choredebt.div.parseTimezoneHeader]).
+ *
+ */
 @RestController
 class DivController(
     private val authRepository: AuthRepository,
@@ -22,11 +35,35 @@ class DivController(
     private val cardsFactory: DebtsCardFactory,
 ) {
 
+    /**
+     * Serve the unauthenticated auth flow card.
+     *
+     * Serves `GET /div/auth`. The card is [NewRegisterPage]
+     * (register, login, restore states).
+     *
+     * @param appVersion required `X-App-Version` header.
+     *
+     * @return DivKit JSON for the auth screen.
+     */
     @GetMapping("/div/auth")
     fun authDiv(
         @RequestHeader("X-App-Version") appVersion: String
     ): String = card { NewRegisterPage() }.json
 
+    /**
+     * Open an SSE stream and immediately send event `snapshot`.
+     *
+     * Serves `GET /div/sse`. Requires `Authorization: Bearer`.
+     * Expired or missing tokens are `401`. The response sets
+     * `X-Accel-Buffering: no` so proxies do not buffer the stream.
+     * Timezone-sensitive history in the snapshot uses `X-Timezone` when present.
+     *
+     * @param authorization optional `Authorization` header.
+     * @param appVersion    required `X-App-Version` header.
+     * @param timezone      optional `X-Timezone` offset (invalid values fall back to UTC).
+     *
+     * @return the live [SseEmitter] body.
+     */
     @GetMapping(path = ["/div/sse"], produces = [MediaType.TEXT_EVENT_STREAM_VALUE])
     fun sse(
         @RequestHeader("Authorization") authorization: String?,
@@ -51,6 +88,22 @@ class DivController(
             .body(emitter)
     }
 
+    /**
+     * Apply a DivKit download patch.
+     *
+     * Serves `PATCH /div`. Only command name `lr` is handled; any other name
+     * returns an empty patch. `lr` query part `r` registers, `s` restores
+     * (group code required), anything else logs in.
+     *
+     * - Success: `onAppliedActions` with `choredebt://set-tokens?access=&refresh=`
+     * - Failure: `choredebt://notify?message=` with a [Res] string
+     *
+     * @param authHeader unused for `lr` (auth is in the command body).
+     * @param body       [DivCommand] path string.
+     * @param appVersion required `X-App-Version` header.
+     *
+     * @return DivKit patch JSON.
+     */
     @PatchMapping("/div")
     fun patch(
         @RequestHeader("Authorization") authHeader: String?,
@@ -97,12 +150,12 @@ class DivController(
                 val (a, r) = result.tokens
                 action(
                     logId = "stokens",
-                    url = url("choredebt://set-tokens?access=$a&refresh=$r")
+                    url = divUrl("choredebt://set-tokens?access=$a&refresh=$r")
                 ).asList()
             } ?: errorText?.let { msg ->
                 action(
                     logId = "show_error",
-                    url = url("choredebt://notify?message=$msg")
+                    url = divUrl("choredebt://notify?message=$msg")
                 ).asList()
             }
             patch(

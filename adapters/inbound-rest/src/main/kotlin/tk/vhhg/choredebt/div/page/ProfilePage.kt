@@ -3,7 +3,6 @@ package tk.vhhg.choredebt.div.page
 import divkit.dsl.*
 import divkit.dsl.core.expression
 import divkit.dsl.scope.DivScope
-import tk.vhhg.choredebt.div.DefaultColors
 import tk.vhhg.choredebt.div.DefaultColors.ERROR
 import tk.vhhg.choredebt.div.DefaultColors.NO_ERROR
 import tk.vhhg.choredebt.div.DefaultColors.ON_PRIMARY
@@ -11,12 +10,26 @@ import tk.vhhg.choredebt.div.DefaultColors.ON_SECONDARY
 import tk.vhhg.choredebt.div.DefaultColors.PRIMARY
 import tk.vhhg.choredebt.div.DefaultColors.SECONDARY
 import tk.vhhg.choredebt.div.Res
+import tk.vhhg.choredebt.div.divColor
+import tk.vhhg.choredebt.div.divUrl
 import tk.vhhg.choredebt.div.onSecondaryTextColor
-import tk.vhhg.choredebt.div.template.memberChoice
 import tk.vhhg.choredebt.model.Theme
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 
+/**
+ * Authenticated profile card (`id` `profilePage`).
+ *
+ * Shows username, disposable group code (copy + `choredebt://notify`), theme squares
+ * (`choredebt://set-theme`), and logout via download `logout`
+ * (server answers with `choredebt://drop-tokens`).
+ *
+ * @param username display name
+ * @param groupPassword current disposable join code
+ * @param themes palettes from the database, shown after [defaultTheme]
+ *
+ * @return DivKit tree
+ */
 internal fun DivScope.ProfilePage(
     username: String,
     groupPassword: String,
@@ -102,7 +115,7 @@ internal fun DivScope.ProfilePage(
                             ),
                             action(
                                 logId = "copied_toast",
-                                url = url("choredebt://notify?message=${Res.copied_to_clipboard.ru}"),
+                                url = divUrl("choredebt://notify?message=${Res.copied_to_clipboard.ru}"),
                             ),
                         ),
                     )
@@ -169,23 +182,36 @@ internal fun DivScope.themeSquare(theme: Theme): Div = container(
             color = expression(themeSelectionStrokeExpression(theme))
         ),
     ),
-    background = listOf(solidBackground(color = color(theme.primary))),
+    background = listOf(solidBackground(color = divColor(theme.primary))),
     action = action(
         logId = "set_theme",
-        url = url(setThemeUrl(theme)),
+        url = divUrl(setThemeUrl(theme)),
     ),
 )
 
-/** Default palette square — colors from [DefaultColors], not from the DB. */
+/**
+ * Default palette square — colors from [tk.vhhg.choredebt.div.DefaultColors], not from the DB.
+ *
+ * @return theme whose hex values match the DivKit `!:` fallbacks
+ */
 internal fun defaultTheme(): Theme = Theme(
-    primary = unquote(DefaultColors.PRIMARY),
-    secondary = unquote(DefaultColors.SECONDARY),
-    onPrimary = unquote(DefaultColors.ON_PRIMARY),
-    onSecondary = unquote(DefaultColors.ON_SECONDARY),
-    error = unquote(DefaultColors.ERROR),
-    noError = unquote(DefaultColors.NO_ERROR),
+    primary = unquote(PRIMARY),
+    secondary = unquote(SECONDARY),
+    onPrimary = unquote(ON_PRIMARY),
+    onSecondary = unquote(ON_SECONDARY),
+    error = unquote(ERROR),
+    noError = unquote(NO_ERROR),
 )
 
+/**
+ * Deep link that applies a palette on the client.
+ *
+ * Format: `choredebt://set-theme?primary=&secondary=&onPrimary=&onSecondary=&error=&noError=`.
+ *
+ * @param theme colors to encode
+ *
+ * @return URL for a DivKit action
+ */
 internal fun setThemeUrl(theme: Theme): String {
     fun enc(value: String) = URLEncoder.encode(value, StandardCharsets.UTF_8)
     return "choredebt://set-theme" +

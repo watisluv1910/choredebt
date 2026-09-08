@@ -1,6 +1,7 @@
-/*package tk.vhhg.choredebt.tg
+package tk.vhhg.choredebt.tg
 
 import org.springframework.beans.factory.annotation.Qualifier
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.telegram.telegrambots.meta.TelegramBotsApi
@@ -9,9 +10,31 @@ import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
-
+/**
+ * Telegram long-polling beans, created only when `bot.token` is set.
+ *
+ * [ChoreReminderScheduler] is a separate `@Component` and still
+ * runs without a token. [TelegramReminderDelivery] then no-ops because
+ * [TelegramBot] is absent.
+ *
+ */
 @Configuration
+@ConditionalOnProperty(prefix = "bot", name = ["token"], matchIfMissing = false)
 class BotBeans {
+    /**
+     * Construct [TelegramBot], register it with Telegram in a background
+     * thread, and return the bot bean.
+     *
+     * Registration failures are printed to stderr and do not prevent context
+     * startup. Update handling runs on `tgExecutor`.
+     *
+     * @param botConfig token, username, and optional HTTP proxy.
+     * @param commandParser turns updates into [Command]s.
+     * @param commandHandler executes commands and builds replies.
+     * @param executor single-thread executor named `tgExecutor`.
+     *
+     * @return registered long-polling bot.
+     */
     @Bean
     fun provideBot(
         botConfig: BotConfig,
@@ -25,13 +48,20 @@ class BotBeans {
             botConfig,
             commandParser,
             commandHandler,
-            executor
+            executor,
         )
-        thread { botsApi.registerBot(bot) }
+        thread {
+            runCatching { botsApi.registerBot(bot) }
+                .onFailure { it.printStackTrace() }
+        }
         return bot
     }
 
+    /**
+     * Single-thread executor for parsing and handling Telegram updates.
+     *
+     * @return executor bean named `tgExecutor`.
+     */
     @Bean("tgExecutor")
     fun provideTgExecutor(): Executor = Executors.newSingleThreadExecutor()
 }
-*/

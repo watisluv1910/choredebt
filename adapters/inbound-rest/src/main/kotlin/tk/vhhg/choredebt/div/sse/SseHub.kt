@@ -9,10 +9,29 @@ import java.time.ZoneOffset
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
+/**
+ * In-memory registry of `GET /div/sse` emitters keyed by person.
+ *
+ * Event names used by callers:
+ *
+ * - `snapshot`
+ * - `debts.update`
+ * - `profile.update`
+ *
+ * Each emitter stores the `X-Timezone` offset so history JSON can be rendered per connection.
+ * A scheduled heartbeat sends an SSE comment `ping` every 15 seconds.
+ */
 @Component
 class SseHub {
     private val emitters = ConcurrentHashMap<PersonId, CopyOnWriteArrayList<RegisteredEmitter>>()
 
+    /**
+     * Tracks `emitter` for `personId` until completion, timeout, or error.
+     *
+     * @param personId authenticated viewer
+     * @param emitter Spring SSE emitter
+     * @param zone offset from `X-Timezone`, used when sending zone-dependent JSON
+     */
     fun register(
         personId: PersonId,
         emitter: SseEmitter,
@@ -25,6 +44,12 @@ class SseHub {
         emitter.onError { unregister(personId, emitter) }
     }
 
+    /**
+     * Drops `emitter` for `personId`, removing the person entry when empty.
+     *
+     * @param personId authenticated viewer
+     * @param emitter instance previously passed to [register]
+     */
     fun unregister(personId: PersonId, emitter: SseEmitter) {
         emitters[personId]?.removeIf { it.emitter === emitter }
         if (emitters[personId]?.isEmpty() == true) {
@@ -32,16 +57,40 @@ class SseHub {
         }
     }
 
+    /**
+     * Sends `eventName` with the same JSON to every emitter for `personId`.
+     *
+     * @param personId recipient
+     * @param eventName SSE `event:` field
+     * @param dataJson JSON `data:` payload
+     */
     fun send(personId: PersonId, eventName: String, dataJson: String) {
         deliver(personId, eventName) { dataJson }
     }
 
-    open fun send(personId: PersonId, eventName: String, dataJson: (ZoneOffset) -> String) {
+    /**
+     * Sends `eventName`, building JSON with each emitter's stored [ZoneOffset].
+     *
+     * @param personId recipient
+     * @param eventName SSE `event:` field
+     * @param dataJson factory that receives the connection timezone
+     */
+    fun send(personId: PersonId, eventName: String, dataJson: (ZoneOffset) -> String) {
         deliver(personId, eventName, dataJson)
     }
 
+    /**
+     * Number of live emitters for `personId`.
+     *
+     * @param personId viewer
+     *
+     * @return connection count, or `0`
+     */
     fun size(personId: PersonId): Int = emitters[personId]?.size ?: 0
 
+    /**
+     * Writes an SSE comment `ping` to every emitter; IO failures unregister the connection.
+     */
     @Scheduled(fixedRate = 15_000)
     fun heartbeat() {
         for ((personId, list) in emitters) {

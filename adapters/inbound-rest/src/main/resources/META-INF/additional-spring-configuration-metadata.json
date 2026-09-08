@@ -1,0 +1,18 @@
+{
+  "groups": [
+    {
+      "name": "chore",
+      "type": "tk.vhhg.choredebt.rest.ChoreProperties",
+      "sourceType": "tk.vhhg.choredebt.rest.ChoreProperties"
+    }
+  ],
+  "properties": [
+    {
+      "name": "chore.legacy-punish-http",
+      "type": "java.lang.Boolean",
+      "description": "When true, register the legacy POST /punish endpoint.",
+      "sourceType": "tk.vhhg.choredebt.rest.ChoreProperties",
+      "defaultValue": false
+    }
+  ]
+}

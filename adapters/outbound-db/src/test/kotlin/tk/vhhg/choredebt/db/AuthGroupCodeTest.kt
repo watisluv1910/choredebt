@@ -2,10 +2,7 @@ package tk.vhhg.choredebt.db
 
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.context.properties.EnableConfigurationProperties
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest
-import org.springframework.boot.persistence.autoconfigure.EntityScan
 import org.springframework.context.annotation.Import
-import org.springframework.data.jpa.repository.config.EnableJpaRepositories
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder
 import org.springframework.test.context.TestPropertySource
 import tk.vhhg.choredebt.db.entity.PersonEntity
@@ -14,19 +11,16 @@ import tk.vhhg.choredebt.model.GroupId
 import tk.vhhg.choredebt.port.AuthRepository
 import tk.vhhg.choredebt.port.GroupPasswordRepository
 import tk.vhhg.choredebt.service.RotateGroupCodeService
+import tk.vhhg.choredebt.testsupport.PostgresDataJpaTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-@DataJpaTest
-@EntityScan
-@EnableJpaRepositories
 @EnableConfigurationProperties(AuthProperties::class)
 @TestPropertySource(
     properties = [
-        "spring.flyway.enabled=false",
         "auth.issuer=test-issuer",
         "auth.jwt-secret=01234567890123456789012345678901",
         "auth.access-token-expiration=3600",
@@ -39,13 +33,12 @@ import kotlin.test.assertTrue
     PersonRepositoryImpl::class,
     RotateGroupCodeService::class,
 )
+@Suppress("SpringJavaInjectionPointsAutowiringInspection")
 class AuthGroupCodeTest(
     @Autowired val authRepository: AuthRepository,
     @Autowired val groupPasswordRepository: GroupPasswordRepository,
     @Autowired val personJpaRepository: PersonJpaRepository,
-    @Autowired val refreshTokenJpaRepository: RefreshTokenJpaRepository,
-    @Autowired val groupPasswordJpaRepository: GroupPasswordJpaRepository,
-) {
+) : PostgresDataJpaTest() {
 
     private val bcrypt: Argon2PasswordEncoder get() = Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8()
 
