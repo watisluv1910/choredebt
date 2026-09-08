@@ -394,27 +394,29 @@ h1 {
     padding: var(--history-pad);
 }
 
+.history-filter-panel {
+    position: relative;
+    z-index: 2;
+    overflow: visible;
+}
+
 .history-toolbar {
-    display: grid;
-    grid-template-columns: 1fr;
-    align-items: start;
+    display: block;
+    border-bottom: 0;
 }
 
 .history-filter {
-    grid-column: 1;
-    grid-row: 1;
     width: 100%;
     min-width: 0;
 }
 
+.history-cancel-action {
+    width: 100%;
+}
+
 .history-cancel-open {
-    grid-column: 1;
-    grid-row: 1;
-    justify-self: end;
-    align-self: start;
-    z-index: 2;
-    width: max-content;
-    max-width: min(100%, 24rem);
+    width: 100%;
+    max-width: none;
     min-height: 40px;
     padding: 0 16px;
     white-space: nowrap;
@@ -424,11 +426,11 @@ h1 {
     text-align: center;
 }
 
-.history-filter summary {
+.history-filter > summary {
     display: flex;
     align-items: center;
     width: fit-content;
-    max-width: calc(100% - 20rem);
+    max-width: 100%;
     min-height: 40px;
     gap: var(--history-pad);
     list-style: none;
@@ -441,8 +443,8 @@ h1 {
     line-height: 1.2;
 }
 
-.history-filter summary::-webkit-details-marker,
-.history-filter summary::marker {
+.history-filter > summary::-webkit-details-marker,
+.history-filter > summary::marker {
     display: none;
     content: none;
 }
@@ -478,9 +480,13 @@ h1 {
 
 .history-fields {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--history-pad);
     width: 100%;
+}
+
+.history-fields > * {
+    min-width: 0;
 }
 
 .history-filter-form .field {
@@ -490,6 +496,50 @@ h1 {
 .history-filter-form .form-actions {
     margin-top: 0;
     gap: var(--history-pad);
+}
+
+.history-date-error {
+    margin: 0;
+}
+
+.history-participant-picker {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+}
+
+.history-participant-picker > summary {
+    display: block;
+    width: 100%;
+    overflow: hidden;
+    list-style: none;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%238b84a8' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    background-size: 12px 8px;
+}
+
+.history-participant-picker > summary::-webkit-details-marker,
+.history-participant-picker > summary::marker {
+    display: none;
+    content: none;
+}
+
+.history-participant-options {
+    position: absolute;
+    z-index: 20;
+    top: calc(100% + 6px);
+    right: -1px;
+    left: -1px;
+    max-height: min(280px, 50vh);
+    overflow-y: auto;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--solid-surface);
+    box-shadow: var(--shadow);
+    transform-origin: top;
 }
 
 .history-stack .field > span {
@@ -1548,11 +1598,8 @@ a:focus-visible {
         --history-inline-pad: 12px;
     }
 
-    .history-filter summary {
-        max-width: calc(100% - 17rem);
-    }
-
     button.secondary.history-cancel-open {
+        width: 100%;
         padding: 0 10px;
     }
 

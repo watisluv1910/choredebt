@@ -11,18 +11,19 @@ import java.time.ZonedDateTime
  * Optional history list filters from the browser query string.
  *
  * @param authorId creator of the transaction (lender on the first operation), or `null`.
- * @param participantId person who appears on any operation in the transaction, or `null`.
+ * @param participantIds people who may appear on any operation in the transaction.
  * @param from inclusive lower bound on `createdAt`, or `null`.
  * @param toInclusive inclusive upper bound on `createdAt`, or `null`.
  * @param authorRaw original `author` query value for the form.
- * @param participantRaw original `participant` query value for the form.
+ * @param participantRaw comma-separated `participant` values for links and forms.
  * @param fromRaw original `from` query value for the form.
  * @param toRaw original `to` query value for the form.
  * @param expanded whether the filter disclosure should stay open.
+ * @param dateRangeInvalid whether `from` is later than `toInclusive`.
  */
 data class HistoryFilter(
     val authorId: Int? = null,
-    val participantId: Int? = null,
+    val participantIds: Set<Int> = emptySet(),
     val from: Instant? = null,
     val toInclusive: Instant? = null,
     val authorRaw: String = "",
@@ -30,10 +31,14 @@ data class HistoryFilter(
     val fromRaw: String = "",
     val toRaw: String = "",
     val expanded: Boolean = false,
+    val dateRangeInvalid: Boolean = false,
 ) {
     /** Whether any criterion is set. */
     val active: Boolean
-        get() = authorId != null || participantId != null || from != null || toInclusive != null
+        get() = authorId != null || participantIds.isNotEmpty() || from != null || toInclusive != null
+
+    /** Whether `personId` is one of the selected participants. */
+    fun participantSelected(personId: Int): Boolean = personId in participantIds
 
     /**
      * Whether `tx` satisfies every set criterion.
@@ -43,9 +48,10 @@ data class HistoryFilter(
      * @return `true` when the transaction should be shown.
      */
     fun matches(tx: HistoryTransaction): Boolean {
+        if (dateRangeInvalid) return false
         if (authorId != null && authorOf(tx).value != authorId) return false
-        if (participantId != null && !tx.operations.any { op ->
-                op.person1.id.value == participantId || op.person2.id.value == participantId
+        if (participantIds.isNotEmpty() && !tx.operations.any { op ->
+                op.person1.id.value in participantIds || op.person2.id.value in participantIds
             }
         ) {
             return false
@@ -86,20 +92,27 @@ data class HistoryFilter(
             val fromParts = HistoryDateTime.parseParts(from)
             val toParts = HistoryDateTime.parseParts(to)
             val bothDayOnly = fromParts?.dayOnly == true && toParts?.dayOnly == true
+            val resolvedFrom = fromParts?.let {
+                HistoryDateTime.resolve(it, toBound = false, now, bothDayOnly)
+            }
+            val resolvedTo = toParts?.let {
+                HistoryDateTime.resolve(it, toBound = true, now, bothDayOnly)
+            }
+            val participantIds = participant.orEmpty()
+                .split(',')
+                .mapNotNull { it.trim().toIntOrNull() }
+                .toSet()
             return HistoryFilter(
                 authorId = author?.toIntOrNull(),
-                participantId = participant?.toIntOrNull(),
-                from = fromParts?.let {
-                    HistoryDateTime.resolve(it, toBound = false, now, bothDayOnly)
-                },
-                toInclusive = toParts?.let {
-                    HistoryDateTime.resolve(it, toBound = true, now, bothDayOnly)
-                },
+                participantIds = participantIds,
+                from = resolvedFrom,
+                toInclusive = resolvedTo,
                 authorRaw = author.orEmpty(),
-                participantRaw = participant.orEmpty(),
+                participantRaw = participantIds.joinToString(","),
                 fromRaw = from.orEmpty(),
                 toRaw = to.orEmpty(),
                 expanded = expanded,
+                dateRangeInvalid = resolvedFrom != null && resolvedTo != null && resolvedFrom.isAfter(resolvedTo),
             )
         }
 
@@ -131,9 +144,11 @@ data class HistoryFilter(
             cursor: Long?,
             filter: HistoryFilter,
         ): HistoryPage {
+            if (filter.dateRangeInvalid) return HistoryPage(emptyList(), null)
             if (!filter.active) {
                 return getHistoryPageService(personId, cursor, PAGE_SIZE)
             }
+
             val items = ArrayList<HistoryTransaction>(PAGE_SIZE)
             var scan = cursor
             repeat(MAX_BATCHES) {
@@ -145,13 +160,14 @@ data class HistoryFilter(
                     if (items.size == PAGE_SIZE) {
                         val moreAfter =
                             page.items.last().transactionId != tx.transactionId ||
-                                page.nextCursor != null
+                                    page.nextCursor != null
                         return HistoryPage(items, if (moreAfter) tx.transactionId else null)
                     }
                 }
                 val next = page.nextCursor ?: return HistoryPage(items, null)
                 scan = next
             }
+
             return HistoryPage(items, items.lastOrNull()?.transactionId)
         }
     }

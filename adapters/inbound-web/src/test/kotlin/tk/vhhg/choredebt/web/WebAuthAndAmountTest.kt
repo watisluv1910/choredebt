@@ -180,11 +180,16 @@ class HistoryFilterTest {
         val byAlice = HistoryFilter.parse("1", null, null, null, now = now)
         val byBobAuthor = HistoryFilter.parse("2", null, null, null, now = now)
         val participantBob = HistoryFilter.parse(null, "2", null, null, now = now)
+        val participantBobOrUnknown = HistoryFilter.parse(null, "2,3", null, null, now = now)
+        val unknownParticipants = HistoryFilter.parse(null, "3,4", null, null, now = now)
         val thatMinute = HistoryFilter.parse(null, null, "01.05.2024 17:30", "01.05.2024 17:30", now = now)
         val later = HistoryFilter.parse(null, null, "01.05.2024 18:00", null, now = now)
         assertEquals(true, byAlice.matches(tx))
         assertEquals(false, byBobAuthor.matches(tx))
         assertEquals(true, participantBob.matches(tx))
+        assertEquals(setOf(2, 3), participantBobOrUnknown.participantIds)
+        assertEquals(true, participantBobOrUnknown.matches(tx))
+        assertEquals(false, unknownParticipants.matches(tx))
         assertEquals(true, thatMinute.matches(tx))
         assertEquals(false, later.matches(tx))
     }
@@ -194,6 +199,21 @@ class HistoryFilterTest {
         val filter = HistoryFilter.parse(null, null, "01.05.2024 17:30", "01.05.2024 17:30", now = now)
         assertEquals(moscow(2024, 5, 1, 17, 30), filter.from)
         assertEquals(moscow(2024, 5, 1, 17, 30, 59, 999_000_000), filter.toInclusive)
+        assertEquals(false, filter.dateRangeInvalid)
+    }
+
+    @Test
+    fun rejectsRangeWhoseStartIsAfterItsEnd() {
+        val filter = HistoryFilter.parse(
+            null,
+            null,
+            "02.05.2024 17:30",
+            "01.05.2024 17:30",
+            now = now,
+        )
+
+        assertEquals(true, filter.dateRangeInvalid)
+        assertEquals(false, filter.matches(tx))
     }
 
     @Test

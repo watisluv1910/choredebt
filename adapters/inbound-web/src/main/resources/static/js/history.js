@@ -72,6 +72,15 @@
         }
     }
 
+    function updateParticipantSummary(picker) {
+        let selected = Array.from(picker.querySelectorAll('input[name="participant"]:checked'))
+            .map(function (input) {
+                return input.closest("label").textContent.trim();
+            });
+        let summary = picker.querySelector("[data-history-participant-summary]");
+        if (summary) summary.textContent = selected.length ? selected.join(", ") : "Все";
+    }
+
     function syncCalendar(textInput) {
         let cal = calendarOf(textInput);
         if (!cal) return;
@@ -85,9 +94,28 @@
     }
 
     function syncAll(root) {
-        (root.querySelectorAll ? root : document)
-            .querySelectorAll(".history-datetime")
-            .forEach(syncField);
+        let scope = root.querySelectorAll ? root : document;
+        scope.querySelectorAll(".history-datetime").forEach(syncField);
+        scope.querySelectorAll("[data-history-participant-picker]").forEach(updateParticipantSummary);
+    }
+
+    function validateDateRange(form, report) {
+        let from = form.querySelector('.history-datetime[name="from"]');
+        let to = form.querySelector('.history-datetime[name="to"]');
+        if (!from || !to) return true;
+
+        from.setCustomValidity("");
+        let fromCalendar = calendarOf(from);
+        let toCalendar = calendarOf(to);
+        let invalid = fromCalendar && toCalendar && fromCalendar.value && toCalendar.value &&
+            fromCalendar.value > toCalendar.value;
+
+        if (invalid) {
+            from.setCustomValidity("Дата «с» не может быть позже даты «по»");
+            if (report) from.reportValidity();
+            return false;
+        }
+        return true;
     }
 
     function applyCalendarValue(cal) {
@@ -131,18 +159,38 @@
             let formatted = formatDigits(digitsOf(el.value));
             if (el.value !== formatted) el.value = formatted;
             syncField(el);
+            let form = el.closest(".history-filter-form");
+            if (form) validateDateRange(form, false);
             return;
         }
 
-        if (el.classList.contains("history-datetime-cal")) applyCalendarValue(el);
+        if (el.classList.contains("history-datetime-cal")) {
+            applyCalendarValue(el);
+            let form = el.closest(".history-filter-form");
+            if (form) validateDateRange(form, false);
+        }
     });
 
     document.addEventListener("change", function (e) {
         let el = e.target;
         if (el instanceof HTMLInputElement && el.classList.contains("history-datetime-cal")) {
             applyCalendarValue(el);
+            let form = el.closest(".history-filter-form");
+            if (form) validateDateRange(form, false);
+        }
+        if (el instanceof HTMLInputElement && el.name === "participant") {
+            let picker = el.closest("[data-history-participant-picker]");
+            if (picker) updateParticipantSummary(picker);
         }
     });
+
+    document.addEventListener("submit", function (e) {
+        let form = e.target;
+        if (form instanceof HTMLFormElement && form.classList.contains("history-filter-form") &&
+            !validateDateRange(form, true)) {
+            e.preventDefault();
+        }
+    }, true);
 
     document.addEventListener("keydown", function (e) {
         let el = e.target;

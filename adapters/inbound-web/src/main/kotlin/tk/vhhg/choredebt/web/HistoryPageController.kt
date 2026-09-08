@@ -37,7 +37,7 @@ class HistoryPageController(
      * @param user current browser user resolved by the interceptor.
      * @param cursor exclusive transaction-id cursor, or `null` for the first page.
      * @param author person id of the transaction author, or empty.
-     * @param participant person id of any operation participant, or empty.
+     * @param participant person ids of selected operation participants, or empty.
      * @param from Moscow `dd.MM.yyyy HH:mm` lower bound (parts after `dd` optional).
      * @param to Moscow `dd.MM.yyyy HH:mm` upper bound (parts after `dd` optional).
      * @param expanded `1` keeps the filter open after apply/reset.
@@ -51,14 +51,19 @@ class HistoryPageController(
         user: WebUser,
         @RequestParam(required = false) cursor: Long?,
         @RequestParam(required = false) author: String?,
-        @RequestParam(required = false) participant: String?,
+        @RequestParam(required = false) participant: List<String>?,
         @RequestParam(required = false) from: String?,
         @RequestParam(required = false) to: String?,
         @RequestParam(required = false) expanded: String?,
         request: HttpServletRequest,
         model: Model,
     ): String {
-        fill(user, cursor, HistoryFilter.parse(author, participant, from, to, expanded == "1"), model)
+        fill(
+            user,
+            cursor,
+            HistoryFilter.parse(author, participant?.joinToString(","), from, to, expanded == "1"),
+            model,
+        )
         return if (request.getHeader("HX-Request") != null) {
             "fragments/history :: panel"
         } else {
@@ -76,7 +81,7 @@ class HistoryPageController(
      *
      * @param user current browser user.
      * @param author preserved filter field.
-     * @param participant preserved filter field.
+     * @param participant preserved participant filter fields.
      * @param from preserved filter field.
      * @param to preserved filter field.
      * @param expanded preserved filter disclosure state.
@@ -88,14 +93,19 @@ class HistoryPageController(
     fun cancel(
         user: WebUser,
         @RequestParam(required = false) author: String?,
-        @RequestParam(required = false) participant: String?,
+        @RequestParam(required = false) participant: List<String>?,
         @RequestParam(required = false) from: String?,
         @RequestParam(required = false) to: String?,
         @RequestParam(required = false) expanded: String?,
         model: Model,
     ): String {
         val removed = cancelDebtTransactionService(user.personId)
-        fill(user, null, HistoryFilter.parse(author, participant, from, to, expanded == "1"), model)
+        fill(
+            user,
+            null,
+            HistoryFilter.parse(author, participant?.joinToString(","), from, to, expanded == "1"),
+            model,
+        )
         if (removed != null) {
             model.addAttribute("cancelNotice", "ok")
             model.addAttribute("cancelledReason", removed.firstOrNull()?.reason.orEmpty())
@@ -112,7 +122,12 @@ class HistoryPageController(
             HistoryFilter.loadPage(getHistoryPageService, user.personId, cursor, filter),
         )
         model.addAttribute("filter", filter)
-        model.addAttribute("members", getGroupService(user.personId).sortedBy { it.name })
+        val members = getGroupService(user.personId).sortedBy { it.name }
+        model.addAttribute("members", members)
+        model.addAttribute(
+            "participantSummary",
+            members.filter { filter.participantSelected(it.id.value) }.joinToString(", ") { it.name },
+        )
         model.addAttribute("cancellable", cancelDebtTransactionService.peek(user.personId))
         model.addAttribute("nav", "/app/history")
     }

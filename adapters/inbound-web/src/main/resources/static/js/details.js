@@ -15,6 +15,12 @@
         });
     }
 
+    function directOverlay(details) {
+        return Array.from(details.children).find(function (child) {
+            return child instanceof HTMLElement && child.hasAttribute("data-details-overlay-content");
+        });
+    }
+
     function setup(details) {
         if (details.dataset.detailsAnimated === "true") return;
 
@@ -24,6 +30,7 @@
         details.dataset.detailsAnimated = "true";
         var animation = null;
         var targetOpen = details.open;
+        var overlay = directOverlay(details);
 
         function finish(open, currentAnimation) {
             if (animation !== currentAnimation) return;
@@ -35,7 +42,39 @@
             targetOpen = open;
         }
 
+        function animateOverlay(open) {
+            if (animation) animation.cancel();
+            details.open = true;
+            overlay.style.willChange = "opacity, transform";
+
+            var currentAnimation = overlay.animate(
+                open
+                    ? [
+                        {opacity: 0, transform: "translateY(-6px) scale(0.98)"},
+                        {opacity: 1, transform: "translateY(0) scale(1)"},
+                    ]
+                    : [
+                        {opacity: 1, transform: "translateY(0) scale(1)"},
+                        {opacity: 0, transform: "translateY(-6px) scale(0.98)"},
+                    ],
+                {
+                    duration: open ? 260 : 180,
+                    easing: easing,
+                },
+            );
+            animation = currentAnimation;
+            currentAnimation.onfinish = function () {
+                overlay.style.willChange = "";
+                finish(open, currentAnimation);
+            };
+        }
+
         function animate(open) {
+            if (overlay) {
+                animateOverlay(open);
+                return;
+            }
+
             var startHeight = details.getBoundingClientRect().height;
             if (animation) animation.cancel();
 
@@ -45,6 +84,7 @@
             } else {
                 details.open = false;
             }
+
             var endHeight = details.getBoundingClientRect().height;
 
             // Keep the content rendered while the closing height animation runs.

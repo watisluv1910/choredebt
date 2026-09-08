@@ -2,7 +2,7 @@
 <html lang="ru" xmlns:th="http://www.thymeleaf.org">
 <body>
 <div class="history-stack" th:fragment="panel" id="history-root">
-    <section class="panel">
+    <section class="panel history-filter-panel">
         <div class="panel-header history-toolbar">
             <details class="history-filter" th:attr="open=${filter.expanded} ? 'open' : null">
                 <summary>
@@ -19,7 +19,7 @@
                     <input type="hidden" name="expanded" value="1">
                     <div class="history-fields">
                         <label class="field">
-                            <span>Автор операции</span>
+                            <span>Кто добавил</span>
                             <select name="author">
                                 <option value="" th:selected="${#strings.isEmpty(filter.authorRaw)}">Все</option>
                                 <option th:each="m : ${members}"
@@ -29,17 +29,25 @@
                                 </option>
                             </select>
                         </label>
-                        <label class="field">
-                            <span>Участник</span>
-                            <select name="participant">
-                                <option value="" th:selected="${#strings.isEmpty(filter.participantRaw)}">Все</option>
-                                <option th:each="m : ${members}"
-                                        th:value="${T(tk.vhhg.choredebt.web.WebFormats).personId(m)}"
-                                        th:selected="${filter.participantId != null and filter.participantId == T(tk.vhhg.choredebt.web.WebFormats).personId(m)}"
-                                        th:text="${m.name}">имя
-                                </option>
-                            </select>
-                        </label>
+                        <div class="field">
+                            <span>Кто участвует</span>
+                            <details class="weekday-picker history-participant-picker"
+                                     data-history-participant-picker data-details-overlay>
+                                <summary data-history-participant-summary
+                                         th:text="${#strings.isEmpty(participantSummary) ? 'Все' : participantSummary}">
+                                    Все
+                                </summary>
+                                <div class="weekday-options history-participant-options"
+                                     data-details-overlay-content>
+                                    <label th:each="m : ${members}">
+                                        <input type="checkbox" name="participant"
+                                               th:value="${T(tk.vhhg.choredebt.web.WebFormats).personId(m)}"
+                                               th:checked="${filter.participantSelected(T(tk.vhhg.choredebt.web.WebFormats).personId(m))}">
+                                        <span th:text="${m.name}">имя</span>
+                                    </label>
+                                </div>
+                            </details>
+                        </div>
                     </div>
                     <div class="history-fields">
                         <div class="field">
@@ -53,6 +61,7 @@
                   </span>
                   <input class="history-datetime" type="text" name="from" autocomplete="off" spellcheck="false"
                          inputmode="numeric" maxlength="16" aria-label="Дата и время с, формат дд.мм.гггг чч:мм"
+                         th:attr="aria-invalid=${filter.dateRangeInvalid} ? 'true' : null"
                          th:value="${filter.fromRaw}">
                 </span>
                                 <button class="icon-button datetime-calendar-btn" type="button"
@@ -81,6 +90,7 @@
                   </span>
                   <input class="history-datetime" type="text" name="to" autocomplete="off" spellcheck="false"
                          inputmode="numeric" maxlength="16" aria-label="Дата и время по, формат дд.мм.гггг чч:мм"
+                         th:attr="aria-invalid=${filter.dateRangeInvalid} ? 'true' : null"
                          th:value="${filter.toRaw}">
                 </span>
                                 <button class="icon-button datetime-calendar-btn" type="button"
@@ -99,6 +109,9 @@
                             </div>
                         </div>
                     </div>
+                    <p class="error history-date-error" role="alert" th:if="${filter.dateRangeInvalid}">
+                        Дата «с» не может быть позже даты «по»
+                    </p>
                     <div class="form-actions">
                         <a class="secondary" href="/app/history?expanded=1"
                            data-hx-get="/app/history?expanded=1" data-hx-target="#history-root"
@@ -107,11 +120,14 @@
                     </div>
                 </form>
             </details>
-            <button class="secondary history-cancel-open" type="button" data-history-cancel-open
-                    aria-haspopup="dialog" aria-controls="history-cancel-dialog">Отменить последнюю операцию
-            </button>
         </div>
     </section>
+    <div class="history-cancel-action">
+        <button class="secondary history-cancel-open" type="button" data-history-cancel-open
+                aria-haspopup="dialog" aria-controls="history-cancel-dialog">
+            Отменить свою последнюю операцию
+        </button>
+    </div>
     <dialog class="history-modal" id="history-cancel-dialog">
         <div class="history-modal-body" th:if="${cancellable != null}">
             <strong>Отменить последнюю операцию?</strong>
