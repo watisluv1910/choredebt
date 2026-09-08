@@ -5,11 +5,24 @@
 -- writes are INSERTs and only run when the psql variable "apply" is true.
 
 CREATE TEMP TABLE import_parameters (
-    target_group_id INTEGER NOT NULL
+    target_group_id INTEGER NOT NULL,
+    weekday_chore_id INTEGER NOT NULL,
+    trash_chore_id INTEGER NOT NULL,
+    dishes_chore_id INTEGER NOT NULL
 ) ON COMMIT DROP;
 
-INSERT INTO import_parameters (target_group_id)
-VALUES (:'target_group_id'::INTEGER);
+INSERT INTO import_parameters (
+    target_group_id,
+    weekday_chore_id,
+    trash_chore_id,
+    dishes_chore_id
+)
+VALUES (
+    :'target_group_id'::INTEGER,
+    :'weekday_chore_id'::INTEGER,
+    :'trash_chore_id'::INTEGER,
+    :'dishes_chore_id'::INTEGER
+);
 
 DO $$
 DECLARE
@@ -88,17 +101,37 @@ FROM legacy_events_stage;
 DO $$
 DECLARE
     problem_count BIGINT;
+    invalid_chores TEXT;
 BEGIN
-    SELECT count(*) INTO problem_count
+    SELECT string_agg(
+        format(
+            'id=%s, name=%L, period=%s, miss_price=%s',
+            coalesce(id::TEXT, 'NULL'),
+            name,
+            coalesce(period::TEXT, 'NULL'),
+            coalesce(miss_price::TEXT, 'NULL')
+        ),
+        '; ' ORDER BY id
+    )
+    INTO invalid_chores
     FROM legacy_chores
-    WHERE id <= 0
+    WHERE id IS NULL
+       OR id <= 0
        OR name IS NULL
        OR btrim(name) = ''
        OR length(name) > 255
-       OR period <= 0
+       OR period IS NULL
+       OR (
+           period <= 0
+           AND id NOT IN (
+               (SELECT trash_chore_id FROM import_parameters),
+               (SELECT dishes_chore_id FROM import_parameters)
+           )
+       )
+       OR miss_price IS NULL
        OR miss_price <= 0;
-    IF problem_count > 0 THEN
-        RAISE EXCEPTION 'Legacy Chore contains % invalid row(s)', problem_count;
+    IF invalid_chores IS NOT NULL THEN
+        RAISE EXCEPTION 'Legacy Chore contains invalid row(s): %', invalid_chores;
     END IF;
 
     SELECT count(*) INTO problem_count
