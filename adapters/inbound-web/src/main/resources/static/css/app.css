@@ -1205,9 +1205,14 @@ a.secondary:hover {
 .profile-code-refresh {
   width: 28px;
   height: 28px;
+  padding: 0;
   border-radius: 50%;
-  font-size: 20px;
-  line-height: 1;
+}
+
+.profile-code-refresh-icon {
+  display: block;
+  width: 17px;
+  height: 17px;
 }
 
 .profile-participation {
