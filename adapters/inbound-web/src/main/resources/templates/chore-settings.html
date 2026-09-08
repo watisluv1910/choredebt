@@ -10,151 +10,200 @@
         <p class="message is-ok settings-toast" role="status"
            th:if="${settingsNotice == 'updated'}">Дело изменено</p>
         <p class="message is-ok settings-toast" role="status"
-           th:if="${settingsNotice == 'archived'}">Дело архивировано</p>
+           th:if="${settingsNotice == 'archived'}">Дело удалено</p>
+        <section class="panel">
+            <details class="settings-disclosure">
+                <summary class="panel-header settings-disclosure-summary">
+                    <div class="panel-heading">
+                        <h2 class="panel-title"><span class="panel-icon" aria-hidden="true">＋</span>Новое дело</h2>
+                        <p class="panel-description">Добавьте дело, расписание и ответственных</p>
+                    </div>
+                </summary>
+                <div class="panel-form">
+                    <form method="post" action="/app/chores/settings/create">
+                        <input type="hidden" name="_csrf" th:value="${csrfToken}">
+                        <input type="hidden" name="sort" th:value="${sort}">
+                        <input type="hidden" name="sortExpanded" th:value="${sortExpanded}">
+                        <label class="field"><span>Код</span><input name="code" required placeholder="trash"></label>
+                        <label class="field"><span>Название</span><input name="name" required></label>
+                        <label class="field">
+                            <span>Тип</span>
+                            <select name="kind" data-chore-kind>
+                                <option value="INTERVAL">Интервал</option>
+                                <option value="WEEKDAY_ALIGNED">День недели</option>
+                                <option value="CONTINUOUS">Непрерывно</option>
+                            </select>
+                        </label>
+                        <label class="field" data-schedule-field="INTERVAL">
+                            <span>Период, дни</span>
+                            <input name="periodDays" type="number" min="1" value="7">
+                        </label>
+                        <div class="field" data-schedule-field="WEEKDAY_ALIGNED" hidden>
+                            <span>Дни недели</span>
+                            <details class="weekday-picker" data-weekday-picker>
+                                <summary data-weekday-summary>Выберите дни</summary>
+                                <div class="weekday-options">
+                                    <label><input type="checkbox" name="weekdays" value="1" checked>Понедельник</label>
+                                    <label><input type="checkbox" name="weekdays" value="2">Вторник</label>
+                                    <label><input type="checkbox" name="weekdays" value="3">Среда</label>
+                                    <label><input type="checkbox" name="weekdays" value="4">Четверг</label>
+                                    <label><input type="checkbox" name="weekdays" value="5">Пятница</label>
+                                    <label><input type="checkbox" name="weekdays" value="6">Суббота</label>
+                                    <label><input type="checkbox" name="weekdays" value="7">Воскресенье</label>
+                                </div>
+                            </details>
+                        </div>
+                        <div class="chore-responsibilities">
+                            <span class="chore-section-label">Ответственные</span>
+                            <ul class="choice-list">
+                                <li th:each="m : ${members}">
+                                    <label class="choice-card">
+                                        <input type="checkbox" name="members"
+                                               th:value="${T(tk.vhhg.choredebt.web.WebFormats).personId(m)}">
+                                        <span class="chore-title" th:text="${m.name}"></span>
+                                    </label>
+                                </li>
+                            </ul>
+                        </div>
+                        <div class="form-actions">
+                            <button class="primary-button" type="submit">Создать</button>
+                        </div>
+                    </form>
+                </div>
+            </details>
+        </section>
         <section class="panel">
             <div class="panel-header">
-                <div class="panel-heading">
-                    <h2 class="panel-title"><span class="panel-icon" aria-hidden="true">＋</span>Новое дело</h2>
-                    <p class="panel-description">Добавьте дело, расписание и ответственных</p>
-                </div>
-            </div>
-            <div class="panel-form">
-                <form method="post" action="/app/chores/settings/create">
-                    <input type="hidden" name="_csrf" th:value="${csrfToken}">
-                    <label class="field"><span>Код</span><input name="code" required placeholder="trash"></label>
-                    <label class="field"><span>Название</span><input name="name" required></label>
-                    <label class="field">
-                        <span>Тип</span>
-                        <select name="kind" data-chore-kind>
-                            <option value="INTERVAL">Интервал</option>
-                            <option value="WEEKDAY_ALIGNED">День недели</option>
-                            <option value="CONTINUOUS">Непрерывно</option>
-                        </select>
-                    </label>
-                    <label class="field" data-schedule-field="INTERVAL">
-                        <span>Период, дни</span>
-                        <input name="periodDays" type="number" min="1" value="7">
-                    </label>
-                    <div class="field" data-schedule-field="WEEKDAY_ALIGNED" hidden>
-                        <span>Дни недели</span>
-                        <details class="weekday-picker" data-weekday-picker>
-                            <summary data-weekday-summary>Выберите дни</summary>
-                            <div class="weekday-options">
-                                <label><input type="checkbox" name="weekdays" value="1" checked>Понедельник</label>
-                                <label><input type="checkbox" name="weekdays" value="2">Вторник</label>
-                                <label><input type="checkbox" name="weekdays" value="3">Среда</label>
-                                <label><input type="checkbox" name="weekdays" value="4">Четверг</label>
-                                <label><input type="checkbox" name="weekdays" value="5">Пятница</label>
-                                <label><input type="checkbox" name="weekdays" value="6">Суббота</label>
-                                <label><input type="checkbox" name="weekdays" value="7">Воскресенье</label>
-                            </div>
-                        </details>
-                    </div>
-                    <div class="chore-responsibilities">
-                        <span class="chore-section-label">Ответственные</span>
-                        <ul class="choice-list">
-                            <li th:each="m : ${members}">
-                                <label class="choice-card">
-                                    <input type="checkbox" name="members"
-                                           th:value="${T(tk.vhhg.choredebt.web.WebFormats).personId(m)}">
-                                    <span class="chore-title" th:text="${m.name}"></span>
-                                </label>
-                            </li>
-                        </ul>
-                    </div>
-                    <div class="form-actions">
-                        <button class="primary-button" type="submit">Создать</button>
-                    </div>
-                </form>
+                <details class="chore-settings-sort" th:attr="open=${sortExpanded} ? 'open' : null">
+                    <summary>
+                        <span class="history-filter-chevron" aria-hidden="true">
+                            <svg viewBox="0 0 20 20" focusable="false">
+                                <path d="M5.2 7.1 10 12.4 14.8 7.1Z" fill="currentColor"/>
+                            </svg>
+                        </span>
+                        Сортировка
+                    </summary>
+                    <form class="chore-settings-sort-form" method="get" action="/app/chores/settings">
+                        <input type="hidden" name="sortExpanded" value="true">
+                        <label class="field">
+                            <span>Порядок дел</span>
+                            <select name="sort">
+                                <option value="created-desc" th:selected="${sort == 'created-desc'}">
+                                    Дата создания: сначала новые
+                                </option>
+                                <option value="created-asc" th:selected="${sort == 'created-asc'}">
+                                    Дата создания: сначала старые
+                                </option>
+                                <option value="type" th:selected="${sort == 'type'}">
+                                    По типу
+                                </option>
+                                <option value="responsible-desc" th:selected="${sort == 'responsible-desc'}">
+                                    Ответственных: от большего к меньшему
+                                </option>
+                                <option value="responsible-asc" th:selected="${sort == 'responsible-asc'}">
+                                    Ответственных: от меньшего к большему
+                                </option>
+                            </select>
+                        </label>
+                        <div class="form-actions">
+                            <button type="submit">Применить</button>
+                        </div>
+                    </form>
+                </details>
             </div>
         </section>
         <section class="panel" th:each="chore : ${chores}">
-            <div class="panel-header">
-                <div class="panel-heading">
-                    <h2 class="panel-title">
-                        <span class="panel-icon" aria-hidden="true">🧹</span>
-                        <span th:text="${chore.name + ' (' + chore.code + ')'}"></span>
-                    </h2>
-                    <p class="panel-description">Расписание, ответственные и параметры дела</p>
-                </div>
-            </div>
-            <div class="panel-form">
-                <form method="post" action="/app/chores/settings/update"
-                      th:id="${'chore-update-' + chore.code}">
-                    <input type="hidden" name="_csrf" th:value="${csrfToken}">
-                    <input type="hidden" name="choreId"
-                           th:value="${T(tk.vhhg.choredebt.web.WebFormats).choreId(chore)}">
-                    <label class="field"><span>Код</span><input name="code" th:value="${chore.code}"></label>
-                    <label class="field"><span>Название</span><input name="name" th:value="${chore.name}"></label>
-                    <label class="field">
-                        <span>Тип</span>
-                        <select name="kind" data-chore-kind>
-                            <option value="INTERVAL" th:selected="${chore.schedule.kind.name() == 'INTERVAL'}">
-                                Интервал
-                            </option>
-                            <option value="WEEKDAY_ALIGNED"
-                                    th:selected="${chore.schedule.kind.name() == 'WEEKDAY_ALIGNED'}">День недели
-                            </option>
-                            <option value="CONTINUOUS" th:selected="${chore.schedule.kind.name() == 'CONTINUOUS'}">
-                                Непрерывно
-                            </option>
-                        </select>
-                    </label>
-                    <label class="field" data-schedule-field="INTERVAL"
-                           th:hidden="${chore.schedule.kind.name() != 'INTERVAL'}">
-                        <span>Период, дни</span>
-                        <input name="periodDays" type="number" min="1"
-                               th:value="${T(tk.vhhg.choredebt.web.WebFormats).chorePeriodDays(chore)}">
-                    </label>
-                    <div class="field" data-schedule-field="WEEKDAY_ALIGNED"
-                         th:hidden="${chore.schedule.kind.name() != 'WEEKDAY_ALIGNED'}">
-                        <span>Дни недели</span>
-                        <details class="weekday-picker" data-weekday-picker>
-                            <summary data-weekday-summary>Выберите дни</summary>
-                            <div class="weekday-options">
-                                <label><input type="checkbox" name="weekdays" value="1"
-                                              th:checked="${T(tk.vhhg.choredebt.web.WebFormats).choreHasWeekday(chore, 1)}">Понедельник</label>
-                                <label><input type="checkbox" name="weekdays" value="2"
-                                              th:checked="${T(tk.vhhg.choredebt.web.WebFormats).choreHasWeekday(chore, 2)}">Вторник</label>
-                                <label><input type="checkbox" name="weekdays" value="3"
-                                              th:checked="${T(tk.vhhg.choredebt.web.WebFormats).choreHasWeekday(chore, 3)}">Среда</label>
-                                <label><input type="checkbox" name="weekdays" value="4"
-                                              th:checked="${T(tk.vhhg.choredebt.web.WebFormats).choreHasWeekday(chore, 4)}">Четверг</label>
-                                <label><input type="checkbox" name="weekdays" value="5"
-                                              th:checked="${T(tk.vhhg.choredebt.web.WebFormats).choreHasWeekday(chore, 5)}">Пятница</label>
-                                <label><input type="checkbox" name="weekdays" value="6"
-                                              th:checked="${T(tk.vhhg.choredebt.web.WebFormats).choreHasWeekday(chore, 6)}">Суббота</label>
-                                <label><input type="checkbox" name="weekdays" value="7"
-                                              th:checked="${T(tk.vhhg.choredebt.web.WebFormats).choreHasWeekday(chore, 7)}">Воскресенье</label>
-                            </div>
-                        </details>
+            <details class="settings-disclosure chore-settings-disclosure">
+                <summary class="panel-header settings-disclosure-summary">
+                    <div class="panel-heading">
+                        <h2 class="panel-title">
+                            <span class="panel-icon" aria-hidden="true">🧹</span>
+                            <span th:text="${chore.name}"></span>
+                        </h2>
                     </div>
-                    <div class="chore-responsibilities">
-                        <span class="chore-section-label">Ответственные</span>
-                        <ul class="choice-list">
-                            <li th:each="m : ${members}">
-                                <label class="choice-card">
-                                    <input type="checkbox" name="members"
-                                           th:value="${T(tk.vhhg.choredebt.web.WebFormats).personId(m)}"
-                                           th:checked="${T(tk.vhhg.choredebt.web.WebFormats).choreHasResponsible(responsibilities, chore, m)}">
-                                    <span class="chore-title" th:text="${m.name}"></span>
-                                </label>
-                            </li>
-                        </ul>
-                    </div>
-                </form>
-                <div class="chore-settings-actions">
-                    <form method="post" action="/app/chores/settings/archive">
+                </summary>
+                <div class="panel-form">
+                    <form method="post" action="/app/chores/settings/update"
+                          th:id="${'chore-update-' + chore.code}">
                         <input type="hidden" name="_csrf" th:value="${csrfToken}">
+                        <input type="hidden" name="sort" th:value="${sort}">
+                        <input type="hidden" name="sortExpanded" th:value="${sortExpanded}">
                         <input type="hidden" name="choreId"
                                th:value="${T(tk.vhhg.choredebt.web.WebFormats).choreId(chore)}">
-                        <button class="secondary" type="submit">Архивировать</button>
+                        <label class="field"><span>Код</span><input name="code" th:value="${chore.code}"></label>
+                        <label class="field"><span>Название</span><input name="name" th:value="${chore.name}"></label>
+                        <label class="field">
+                            <span>Тип</span>
+                            <select name="kind" data-chore-kind>
+                                <option value="INTERVAL" th:selected="${chore.schedule.kind.name() == 'INTERVAL'}">
+                                    Интервал
+                                </option>
+                                <option value="WEEKDAY_ALIGNED"
+                                        th:selected="${chore.schedule.kind.name() == 'WEEKDAY_ALIGNED'}">День недели
+                                </option>
+                                <option value="CONTINUOUS" th:selected="${chore.schedule.kind.name() == 'CONTINUOUS'}">
+                                    Непрерывно
+                                </option>
+                            </select>
+                        </label>
+                        <label class="field" data-schedule-field="INTERVAL"
+                               th:hidden="${chore.schedule.kind.name() != 'INTERVAL'}">
+                            <span>Период, дни</span>
+                            <input name="periodDays" type="number" min="1"
+                                   th:value="${T(tk.vhhg.choredebt.web.WebFormats).chorePeriodDays(chore)}">
+                        </label>
+                        <div class="field" data-schedule-field="WEEKDAY_ALIGNED"
+                             th:hidden="${chore.schedule.kind.name() != 'WEEKDAY_ALIGNED'}">
+                            <span>Дни недели</span>
+                            <details class="weekday-picker" data-weekday-picker>
+                                <summary data-weekday-summary>Выберите дни</summary>
+                                <div class="weekday-options">
+                                    <label><input type="checkbox" name="weekdays" value="1"
+                                                  th:checked="${T(tk.vhhg.choredebt.web.WebFormats).choreHasWeekday(chore, 1)}">Понедельник</label>
+                                    <label><input type="checkbox" name="weekdays" value="2"
+                                                  th:checked="${T(tk.vhhg.choredebt.web.WebFormats).choreHasWeekday(chore, 2)}">Вторник</label>
+                                    <label><input type="checkbox" name="weekdays" value="3"
+                                                  th:checked="${T(tk.vhhg.choredebt.web.WebFormats).choreHasWeekday(chore, 3)}">Среда</label>
+                                    <label><input type="checkbox" name="weekdays" value="4"
+                                                  th:checked="${T(tk.vhhg.choredebt.web.WebFormats).choreHasWeekday(chore, 4)}">Четверг</label>
+                                    <label><input type="checkbox" name="weekdays" value="5"
+                                                  th:checked="${T(tk.vhhg.choredebt.web.WebFormats).choreHasWeekday(chore, 5)}">Пятница</label>
+                                    <label><input type="checkbox" name="weekdays" value="6"
+                                                  th:checked="${T(tk.vhhg.choredebt.web.WebFormats).choreHasWeekday(chore, 6)}">Суббота</label>
+                                    <label><input type="checkbox" name="weekdays" value="7"
+                                                  th:checked="${T(tk.vhhg.choredebt.web.WebFormats).choreHasWeekday(chore, 7)}">Воскресенье</label>
+                                </div>
+                            </details>
+                        </div>
+                        <div class="chore-responsibilities">
+                            <span class="chore-section-label">Ответственные</span>
+                            <ul class="choice-list">
+                                <li th:each="m : ${members}">
+                                    <label class="choice-card">
+                                        <input type="checkbox" name="members"
+                                               th:value="${T(tk.vhhg.choredebt.web.WebFormats).personId(m)}"
+                                               th:checked="${T(tk.vhhg.choredebt.web.WebFormats).choreHasResponsible(responsibilities, chore, m)}">
+                                        <span class="chore-title" th:text="${m.name}"></span>
+                                    </label>
+                                </li>
+                            </ul>
+                        </div>
                     </form>
-                    <button class="primary-button" type="submit"
-                            th:attr="form=${'chore-update-' + chore.code}">Сохранить
-                    </button>
+                    <div class="chore-settings-actions">
+                        <form method="post" action="/app/chores/settings/archive">
+                            <input type="hidden" name="_csrf" th:value="${csrfToken}">
+                            <input type="hidden" name="sort" th:value="${sort}">
+                            <input type="hidden" name="sortExpanded" th:value="${sortExpanded}">
+                            <input type="hidden" name="choreId"
+                                   th:value="${T(tk.vhhg.choredebt.web.WebFormats).choreId(chore)}">
+                            <button class="secondary" type="submit">Удалить</button>
+                        </form>
+                        <button class="primary-button" type="submit"
+                                th:attr="form=${'chore-update-' + chore.code}">Сохранить
+                        </button>
+                    </div>
                 </div>
-            </div>
+            </details>
         </section>
     </div>
 </main>

@@ -5,9 +5,11 @@ import org.springframework.ui.Model
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestParam
+import tk.vhhg.choredebt.model.Chore
 import tk.vhhg.choredebt.model.ChoreId
 import tk.vhhg.choredebt.model.ChoreSchedule
 import tk.vhhg.choredebt.model.PersonId
+import tk.vhhg.choredebt.port.ChoreRepository
 import tk.vhhg.choredebt.service.GetGroupService
 import tk.vhhg.choredebt.service.chore.ArchiveChoreService
 import tk.vhhg.choredebt.service.chore.ChoreDraft
@@ -15,9 +17,42 @@ import tk.vhhg.choredebt.service.chore.CreateChoreService
 import tk.vhhg.choredebt.service.chore.GetChoreCatalogService
 import tk.vhhg.choredebt.service.chore.SetChoreResponsibilitiesService
 import tk.vhhg.choredebt.service.chore.UpdateChoreService
-import tk.vhhg.choredebt.port.ChoreRepository
 import java.time.DayOfWeek
 import java.time.Duration
+
+internal enum class ChoreSettingsSort(val parameter: String) {
+    CREATED_DESC("created-desc"),
+    CREATED_ASC("created-asc"),
+    TYPE("type"),
+    RESPONSIBLE_DESC("responsible-desc"),
+    RESPONSIBLE_ASC("responsible-asc"),
+    ;
+
+    companion object {
+        fun parse(parameter: String?): ChoreSettingsSort =
+            entries.firstOrNull { it.parameter == parameter } ?: CREATED_DESC
+    }
+}
+
+internal fun sortChoresForSettings(
+    chores: List<Chore>,
+    responsibilities: Map<Long, Set<Int>>,
+    sort: ChoreSettingsSort,
+): List<Chore> = when (sort) {
+    ChoreSettingsSort.CREATED_DESC -> chores.sortedByDescending { it.id.value }
+    ChoreSettingsSort.CREATED_ASC -> chores.sortedBy { it.id.value }
+    ChoreSettingsSort.TYPE -> chores.sortedWith(
+        compareBy<Chore> { it.schedule.kind.ordinal }.thenByDescending { it.id.value },
+    )
+    ChoreSettingsSort.RESPONSIBLE_DESC -> chores.sortedWith(
+        compareByDescending<Chore> { responsibilities[it.id.value]?.size ?: 0 }
+            .thenByDescending { it.id.value },
+    )
+    ChoreSettingsSort.RESPONSIBLE_ASC -> chores.sortedWith(
+        compareBy<Chore> { responsibilities[it.id.value]?.size ?: 0 }
+            .thenByDescending { it.id.value },
+    )
+}
 
 /**
  * Browser chore catalog: create, update, archive, and assign responsibilities.
@@ -44,13 +79,20 @@ class ChoreSettingsPageController(
      * and current responsibilities.
      *
      * @param user current browser user resolved by the interceptor.
+     * @param sort requested chore order; defaults to newest first.
+     * @param sortExpanded whether to keep the sorting controls expanded.
      * @param model Thymeleaf model.
      *
      * @return template name `chore-settings`.
      */
     @GetMapping("/app/chores/settings")
-    fun settings(user: WebUser, model: Model): String {
-        fill(user, model)
+    fun settings(
+        user: WebUser,
+        @RequestParam(defaultValue = "created-desc") sort: String,
+        @RequestParam(defaultValue = "false") sortExpanded: Boolean,
+        model: Model,
+    ): String {
+        fill(user, model, sort, sortExpanded)
         return "chore-settings"
     }
 
@@ -68,6 +110,8 @@ class ChoreSettingsPageController(
      * @param weekdays selected ISO weekdays `1..7`; default Monday.
      * @param weekday legacy single weekday parameter.
      * @param members optional person ids to mark responsible.
+     * @param sort requested chore order to preserve after creation.
+     * @param sortExpanded whether to keep the sorting controls expanded.
      * @param model Thymeleaf model.
      *
      * @return template name `chore-settings`.
@@ -82,6 +126,8 @@ class ChoreSettingsPageController(
         @RequestParam(required = false) weekdays: List<Int>?,
         @RequestParam(required = false) weekday: Int?,
         @RequestParam(required = false) members: List<Int>?,
+        @RequestParam(defaultValue = "created-desc") sort: String,
+        @RequestParam(defaultValue = "false") sortExpanded: Boolean,
         model: Model,
     ): String {
         val chore = createChoreService(user.personId, draft(code, name, kind, periodDays, weekdays, weekday))
@@ -92,7 +138,7 @@ class ChoreSettingsPageController(
                 members.associate { PersonId(it) to true },
             )
         }
-        fill(user, model)
+        fill(user, model, sort, sortExpanded)
         return "chore-settings"
     }
 
@@ -111,6 +157,8 @@ class ChoreSettingsPageController(
      * @param weekdays selected ISO weekdays `1..7`; default Monday.
      * @param weekday legacy single weekday parameter.
      * @param members person ids that should remain responsible; `null` means none.
+     * @param sort requested chore order to preserve after the update.
+     * @param sortExpanded whether to keep the sorting controls expanded.
      * @param model Thymeleaf model.
      *
      * @return template name `chore-settings`.
@@ -126,6 +174,8 @@ class ChoreSettingsPageController(
         @RequestParam(required = false) weekdays: List<Int>?,
         @RequestParam(required = false) weekday: Int?,
         @RequestParam(required = false) members: List<Int>?,
+        @RequestParam(defaultValue = "created-desc") sort: String,
+        @RequestParam(defaultValue = "false") sortExpanded: Boolean,
         model: Model,
     ): String {
         val updated = updateChoreService(
@@ -139,7 +189,7 @@ class ChoreSettingsPageController(
             setChoreResponsibilitiesService(user.personId, ChoreId(choreId), all)
             model.addAttribute("settingsNotice", "updated")
         }
-        fill(user, model)
+        fill(user, model, sort, sortExpanded)
         return "chore-settings"
     }
 
@@ -150,27 +200,41 @@ class ChoreSettingsPageController(
      *
      * @param user current browser user.
      * @param choreId chore to archive.
+     * @param sort requested chore order to preserve after archiving.
+     * @param sortExpanded whether to keep the sorting controls expanded.
      * @param model Thymeleaf model.
      *
      * @return template name `chore-settings`.
      */
     @PostMapping("/app/chores/settings/archive")
-    fun archive(user: WebUser, @RequestParam choreId: Long, model: Model): String {
+    fun archive(
+        user: WebUser,
+        @RequestParam choreId: Long,
+        @RequestParam(defaultValue = "created-desc") sort: String,
+        @RequestParam(defaultValue = "false") sortExpanded: Boolean,
+        model: Model,
+    ): String {
         if (archiveChoreService(user.personId, ChoreId(choreId))) {
             model.addAttribute("settingsNotice", "archived")
         }
-        fill(user, model)
+        fill(user, model, sort, sortExpanded)
         return "chore-settings"
     }
 
-    private fun fill(user: WebUser, model: Model) {
+    private fun fill(user: WebUser, model: Model, sortParameter: String, sortExpanded: Boolean) {
         val catalog = getChoreCatalogService(user.personId, includeArchived = false)
-        model.addAttribute("chores", catalog)
+        val responsibilities = catalog.associate { chore ->
+            chore.id.value to choreRepository.listResponsibilities(chore.id)
+                .filter { it.active }
+                .map { it.personId.value }
+                .toSet()
+        }
+        val sort = ChoreSettingsSort.parse(sortParameter)
+        model.addAttribute("chores", sortChoresForSettings(catalog, responsibilities, sort))
         model.addAttribute("members", getGroupService(user.personId))
-        model.addAttribute(
-            "responsibilities",
-            catalog.associate { it.id.value to choreRepository.listResponsibilities(it.id).filter { row -> row.active }.map { row -> row.personId.value }.toSet() },
-        )
+        model.addAttribute("responsibilities", responsibilities)
+        model.addAttribute("sort", sort.parameter)
+        model.addAttribute("sortExpanded", sortExpanded)
         model.addAttribute("nav", "/app/chores/settings")
     }
 
