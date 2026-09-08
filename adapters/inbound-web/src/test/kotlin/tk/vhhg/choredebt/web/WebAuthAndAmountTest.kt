@@ -118,6 +118,10 @@ class WebFormatsTest {
             "01.05.2024 17:30",
             WebFormats.addedAt(Instant.parse("2024-05-01T14:30:00Z")),
         )
+        assertEquals(
+            "01.05.2024",
+            WebFormats.choreAssignedDate(Instant.parse("2024-04-30T22:30:00Z")),
+        )
     }
 }
 

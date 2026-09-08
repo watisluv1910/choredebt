@@ -22,7 +22,11 @@
               <input class="chore-checkbox" form="chore-actions" type="checkbox" name="eventIds" th:value="${item.event.id}">
               <span class="chore-copy">
                 <span class="chore-title"><span class="chore-id" th:text="${'#' + item.event.id}"></span><span th:text="${item.chore.name}"></span></span>
-                <span class="chore-meta" th:text="${item.assignedPerson.name}"></span>
+                <span class="chore-meta">
+                  <span th:text="${item.assignedPerson.name}"></span>
+                  <span aria-hidden="true">|</span>
+                  <span th:text="${T(tk.vhhg.choredebt.web.WebFormats).choreAssignedDate(item.event.assignedAt)}"></span>
+                </span>
               </span>
             </label>
           </li>

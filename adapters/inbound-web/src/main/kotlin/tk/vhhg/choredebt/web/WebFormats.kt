@@ -19,6 +19,8 @@ object WebFormats {
     private val HISTORY_ZONE: ZoneId = ZoneId.of("Europe/Moscow")
     private val ADDED_AT: DateTimeFormatter =
         DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm").withZone(HISTORY_ZONE)
+    private val CHORE_ASSIGNED_DATE: DateTimeFormatter =
+        DateTimeFormatter.ofPattern("dd.MM.yyyy").withZone(HISTORY_ZONE)
 
     /**
      * Format an amount in cents as `d,dd` using the absolute value.
@@ -96,6 +98,10 @@ object WebFormats {
      */
     @JvmStatic
     fun addedAt(instant: Instant): String = ADDED_AT.format(instant)
+
+    /** Format a chore assignment date in Moscow time as `dd.MM.yyyy`. */
+    @JvmStatic
+    fun choreAssignedDate(instant: Instant): String = CHORE_ASSIGNED_DATE.format(instant)
 
     /**
      * Who-owes-whom line for a pairwise net, same wording as Telegram balances.
