@@ -3,8 +3,12 @@ package tk.vhhg.choredebt.db
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Import
+import org.springframework.dao.DataIntegrityViolationException
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder
 import org.springframework.test.context.TestPropertySource
+import org.springframework.transaction.annotation.Propagation
+import org.springframework.transaction.annotation.Transactional
 import tk.vhhg.choredebt.db.entity.PersonEntity
 import tk.vhhg.choredebt.model.AuthResult
 import tk.vhhg.choredebt.model.GroupId
@@ -12,8 +16,13 @@ import tk.vhhg.choredebt.port.AuthRepository
 import tk.vhhg.choredebt.port.GroupPasswordRepository
 import tk.vhhg.choredebt.service.RotateGroupCodeService
 import tk.vhhg.choredebt.testsupport.PostgresDataJpaTest
+import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -38,6 +47,7 @@ class AuthGroupCodeTest(
     @Autowired val authRepository: AuthRepository,
     @Autowired val groupPasswordRepository: GroupPasswordRepository,
     @Autowired val personJpaRepository: PersonJpaRepository,
+    @Autowired val jdbcTemplate: JdbcTemplate,
 ) : PostgresDataJpaTest() {
 
     private val bcrypt: Argon2PasswordEncoder get() = Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8()
@@ -87,6 +97,57 @@ class AuthGroupCodeTest(
         assertEquals(AuthResult.InvalidUsername, result)
         assertEquals("KEEP2", groupPasswordRepository.findByGroupId(GroupId(1)))
         assertNull(personJpaRepository.findByUsername("-bad"))
+    }
+
+    @Test
+    fun duplicateUsernameIsRejectedByDatabase() {
+        seedPerson("database-unique", groupId = 1)
+        personJpaRepository.flush()
+
+        assertFailsWith<DataIntegrityViolationException> {
+            seedPerson("database-unique", groupId = 2)
+            personJpaRepository.flush()
+        }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    fun concurrentRegistrationCreatesOnlyOneAccount() {
+        val username = "race_${UUID.randomUUID().toString().replace("-", "")}"
+        val start = CountDownLatch(1)
+        val executor = Executors.newFixedThreadPool(2)
+
+        try {
+            val registrations = (1..2).map {
+                executor.submit<AuthResult> {
+                    start.await()
+                    authRepository.register(username, "secret", null)
+                }
+            }
+            start.countDown()
+            val results = registrations.map { it.get(60, TimeUnit.SECONDS) }
+
+            assertEquals(1, results.count { it is AuthResult.Success })
+            assertEquals(1, results.count { it == AuthResult.UsernameTaken })
+            assertEquals(
+                1L,
+                jdbcTemplate.queryForObject(
+                    "SELECT count(*) FROM persons WHERE username = ?",
+                    Long::class.javaObjectType,
+                    username,
+                )
+            )
+        } finally {
+            executor.shutdownNow()
+            jdbcTemplate.update(
+                """
+                DELETE FROM refresh_tokens
+                WHERE person_id IN (SELECT id FROM persons WHERE username = ?)
+                """.trimIndent(),
+                username,
+            )
+            jdbcTemplate.update("DELETE FROM persons WHERE username = ?", username)
+        }
     }
 
     @Test

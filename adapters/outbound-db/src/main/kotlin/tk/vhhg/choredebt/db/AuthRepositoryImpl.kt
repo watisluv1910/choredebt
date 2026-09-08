@@ -2,6 +2,7 @@ package tk.vhhg.choredebt.db
 
 import com.auth0.jwt.JWT
 import com.auth0.jwt.algorithms.Algorithm
+import jakarta.persistence.EntityManager
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
@@ -34,6 +35,7 @@ class AuthRepositoryImpl(
     private val groupPasswordJpaRepository: GroupPasswordJpaRepository,
     private val rotateGroupCodeService: RotateGroupCodeService,
     private val authProperties: AuthProperties,
+    private val entityManager: EntityManager,
 ) : AuthRepository {
 
     private val bcrypt: Argon2PasswordEncoder get() = Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8()
@@ -87,6 +89,7 @@ class AuthRepositoryImpl(
     ): AuthResult {
         if (!UsernameRules.isValid(username)) return AuthResult.InvalidUsername
 
+        lockRegistrationUsername(username)
         val person: PersonEntity? = personJpaRepository.findByUsername(username)
         if (person != null) return AuthResult.UsernameTaken
 
@@ -111,6 +114,27 @@ class AuthRepositoryImpl(
         val pair = issueTokenPair(newPerson)
         persistRefreshToken(newPerson, pair.second)
         return AuthResult.Success(pair)
+    }
+
+    /**
+     * Serialize registrations for the same username until the current
+     * transaction commits.
+     *
+     * The database unique index remains the source of truth. This
+     * transaction-scoped advisory lock lets a concurrent request observe the
+     * committed account and return [AuthResult.UsernameTaken] instead of
+     * surfacing a constraint exception.
+     */
+    private fun lockRegistrationUsername(username: String) {
+        entityManager.createNativeQuery(
+            """
+            SELECT 1
+            FROM pg_advisory_xact_lock(:namespace, :usernameHash)
+            """.trimIndent()
+        )
+            .setParameter("namespace", REGISTRATION_USERNAME_LOCK_NAMESPACE)
+            .setParameter("usernameHash", username.hashCode())
+            .resultList
     }
 
     /**
@@ -263,4 +287,7 @@ class AuthRepositoryImpl(
         }
     }
 
+    private companion object {
+        const val REGISTRATION_USERNAME_LOCK_NAMESPACE = 1_128_813_127
+    }
 }
