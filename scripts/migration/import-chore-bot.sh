@@ -276,7 +276,12 @@ sqlite_export "$tmp_dir/people.tsv" \
 sqlite_export "$tmp_dir/chores.tsv" \
   "SELECT id, hex(name), period, miss_price, punishable FROM Chore ORDER BY id;"
 sqlite_export "$tmp_dir/responsibilities.tsv" \
-  "SELECT chore_id, person_id, active, days_missed, hex(increment_date), punishment
+  "SELECT chore_id, person_id, active, days_missed,
+          CASE
+            WHEN increment_date IS NULL OR trim(increment_date) = '' THEN NULL
+            ELSE hex(increment_date)
+          END,
+          punishment
    FROM Responsible ORDER BY chore_id, person_id;"
 sqlite_export "$tmp_dir/events.tsv" \
   "SELECT id, chore_id, person_id, date, late FROM Events ORDER BY id;"
