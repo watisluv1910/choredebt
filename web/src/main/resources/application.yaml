@@ -1,0 +1,16 @@
+spring:
+  application:
+    name: choredebt-web
+logging:
+  level:
+    root: WARN
+    tk.vhhg.choredebt: INFO
+auth:
+  issuer: choredebt
+  jwtSecret: B6+nRaNlEEEu37P3oc6tmHNINIjbaQH0
+  accessTokenExpiration: 300
+  refreshTokenExpiration: 1200
+web:
+  secure-cookies: false
+chore:
+  legacy-punish-http: false

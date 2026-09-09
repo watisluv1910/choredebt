@@ -5,12 +5,14 @@ import tk.vhhg.choredebt.div.sse.DebtsUpdate
 import tk.vhhg.choredebt.div.sse.ProfileUpdate
 import tk.vhhg.choredebt.div.sse.SseHub
 import tk.vhhg.choredebt.model.GroupId
-import tk.vhhg.choredebt.port.GroupCodeChangedPort
-import tk.vhhg.choredebt.port.GroupDebtsChangedPort
 import tk.vhhg.choredebt.service.GetGroupService
 
 /**
  * Pushes DivKit live updates when group debts or the group join code change.
+ *
+ * Not a [tk.vhhg.choredebt.port.GroupDebtsChangedPort] bean: web applies
+ * updates only after Postgres LISTEN so worker mutations still reach SSE
+ * without an in-process double push.
  *
  * SSE event names:
  *
@@ -26,14 +28,14 @@ class DivLiveUpdateListener(
     private val getGroupService: GetGroupService,
     private val cardsFactory: DebtsCardFactory,
     private val sseHub: SseHub,
-) : GroupDebtsChangedPort, GroupCodeChangedPort {
+) {
 
     /**
      * Rebuilds each member's debts card and latest history, then sends `debts.update`.
      *
      * @param groupId group whose balances changed
      */
-    override fun onGroupDebtsChanged(groupId: GroupId) {
+    fun onGroupDebtsChanged(groupId: GroupId) {
         val members = getGroupService(groupId)
         for (member in members) {
             val debtsCard = cardsFactory.debtsCard(member.id)
@@ -57,7 +59,7 @@ class DivLiveUpdateListener(
      * @param groupId group whose disposable code changed
      * @param refreshSplitter whether to include `splitterWidget` in the payload
      */
-    override fun onGroupCodeChanged(groupId: GroupId, refreshSplitter: Boolean) {
+    fun onGroupCodeChanged(groupId: GroupId, refreshSplitter: Boolean) {
         for (member in getGroupService(groupId)) {
             sseHub.send(
                 member.id,

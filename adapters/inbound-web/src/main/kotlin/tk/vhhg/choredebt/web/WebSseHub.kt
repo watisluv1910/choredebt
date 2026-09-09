@@ -6,8 +6,6 @@ import tk.vhhg.choredebt.log.AppMarkers
 import tk.vhhg.choredebt.model.GroupId
 import tk.vhhg.choredebt.model.PersonId
 import io.github.oshai.kotlinlogging.KotlinLogging
-import tk.vhhg.choredebt.port.GroupChoresChangedPort
-import tk.vhhg.choredebt.port.GroupDebtsChangedPort
 import tk.vhhg.choredebt.service.GetGroupService
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
@@ -72,22 +70,21 @@ class WebSseHub {
 /**
  * Forwards group debt and chore change notifications to [WebSseHub].
  *
- * Implements [GroupDebtsChangedPort] and [GroupChoresChangedPort].
- * Each group member receives an SSE event named `debts` or `chores`.
- *
+ * Not a live-update port bean: the web app applies updates only after
+ * Postgres LISTEN so a worker mutation reaches the browser once.
  */
 @Component
 class WebLiveUpdateListener(
     private val getGroupService: GetGroupService,
     private val hub: WebSseHub,
-) : GroupDebtsChangedPort, GroupChoresChangedPort {
+) {
 
     /**
      * Notify every member of `groupId` with a `debts` SSE event.
      *
      * @param groupId group whose balances changed.
      */
-    override fun onGroupDebtsChanged(groupId: GroupId) {
+    fun onGroupDebtsChanged(groupId: GroupId) {
         getGroupService(groupId).forEach { hub.send(it.id, "debts") }
     }
 
@@ -96,7 +93,7 @@ class WebLiveUpdateListener(
      *
      * @param groupId group whose chore board changed.
      */
-    override fun onGroupChoresChanged(groupId: GroupId) {
+    fun onGroupChoresChanged(groupId: GroupId) {
         getGroupService(groupId).forEach { hub.send(it.id, "chores") }
     }
 }

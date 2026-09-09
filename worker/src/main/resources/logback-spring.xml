@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+    <conversionRule conversionWord="optMdc" converterClass="tk.vhhg.choredebt.log.OptionalMdcConverter"/>
+    <property name="CONSOLE_LOG_PATTERN"
+              value="%d{ISO8601} %-5level [%thread] %logger{36} %marker%optMdc{personId, person}%optMdc{groupId, group} - %msg%n"/>
+    <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
+    <root level="WARN">
+        <appender-ref ref="CONSOLE"/>
+    </root>
+</configuration>

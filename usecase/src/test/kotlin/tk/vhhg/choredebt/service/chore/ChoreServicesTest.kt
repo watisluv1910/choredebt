@@ -5,6 +5,8 @@ import tk.vhhg.choredebt.model.ChoreSchedule
 import tk.vhhg.choredebt.model.GroupId
 import tk.vhhg.choredebt.model.PersonId
 import tk.vhhg.choredebt.port.LowestScoreThenFirstPicker
+import tk.vhhg.choredebt.port.NoOpReminderDeliveryPort
+import tk.vhhg.choredebt.port.ReminderDeliveryPort
 import tk.vhhg.choredebt.service.debt.MockDebtRepository
 import tk.vhhg.choredebt.service.debt.MockPersonRepository
 import java.time.Clock
@@ -304,14 +306,61 @@ class ChoreServicesTest {
     @Test
     fun dailyJobDoesNotClaimFinesWhenDisabled() {
         seedOpenChore(assignedAt = Instant.parse("2025-12-01T00:00:00Z"))
-        val job = RunDailyChoreJobService(
-            settings, chores, events, people, identity, assign, missed, penalties, clock,
-        )
+        val job = dailyJob()
         settings.getOrCreate(GroupId(1))
         val batches = job()
         assertEquals(1, batches.size)
         assertTrue(batches[0].overdueMessage?.contains("штраф") != true)
+        assertEquals(
+            clock.instant().atZone(settings.getOrCreate(GroupId(1)).zoneId).toLocalDate(),
+            settings.find(GroupId(1))?.lastReminderLocalDate,
+        )
     }
+
+    @Test
+    fun dailyJobSkipsWhenSettingsLockMisses() {
+        seedOpenChore()
+        settings.getOrCreate(GroupId(1))
+        settings.skipLock = true
+        assertEquals(emptyList(), dailyJob()())
+        assertNull(settings.find(GroupId(1))?.lastReminderLocalDate)
+    }
+
+    @Test
+    fun dailyJobClaimsDayWhenDeliveryFails() {
+        seedOpenChore()
+        settings.getOrCreate(GroupId(1))
+        val job = dailyJob { error("telegram down") }
+        assertEquals(emptyList(), job())
+        assertEquals(
+            clock.instant().atZone(settings.getOrCreate(GroupId(1)).zoneId).toLocalDate(),
+            settings.find(GroupId(1))?.lastReminderLocalDate,
+        )
+    }
+
+    @Test
+    fun penaltiesAreClaimedOncePerEventAndDay() {
+        seedOpenChore(assignedAt = Instant.parse("2025-12-01T00:00:00Z"), penaltyEnabled = true)
+        settings.save(settings.getOrCreate(GroupId(1)).copy(penaltyEnabled = true))
+        val claimed = mutableSetOf<Pair<Long, java.time.LocalDate>>()
+        val once = EvaluateChorePenaltiesService(
+            chores, events, settings, people, punishment, clock,
+        ) { eventId, localDate -> claimed.add(eventId.value to localDate) }
+        assertTrue(once(GroupId(1)) > 0)
+        val before = debts.getHistoryAtAndAfter(Instant.EPOCH, GroupId(1)).size
+        assertEquals(0, once(GroupId(1)))
+        assertEquals(before, debts.getHistoryAtAndAfter(Instant.EPOCH, GroupId(1)).size)
+    }
+
+    private fun dailyJob(
+        delivery: ReminderDeliveryPort = NoOpReminderDeliveryPort,
+    ) = RunDailyChoreJobService(
+        settings,
+        ProcessOneGroupDailyJobService(
+            settings, chores, events, people, identity, assign, missed, penalties, clock,
+        ),
+        delivery,
+    )
 
     private fun seedOpenChore(
         assignedAt: Instant = Instant.parse("2026-01-09T12:00:00Z"),

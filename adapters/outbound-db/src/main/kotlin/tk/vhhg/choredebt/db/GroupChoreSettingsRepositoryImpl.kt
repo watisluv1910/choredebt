@@ -58,4 +58,22 @@ class GroupChoreSettingsRepositoryImpl(
      * @return every mapped [GroupChoreSettings].
      */
     override fun listAll(): List<GroupChoreSettings> = jpa.findAll().map { it.toDomain() }
+
+    /**
+     * Group ids that have a settings row.
+     *
+     * @return every `group_id` in `group_chore_settings`.
+     */
+    override fun listGroupIds(): List<GroupId> =
+        jpa.findAll().map { GroupId(it.groupId) }
+
+    /**
+     * Lock one settings row with `FOR UPDATE SKIP LOCKED`.
+     *
+     * @param groupId group whose row to lock.
+     *
+     * @return locked settings, or `null` if missing or already locked.
+     */
+    override fun lockForUpdateSkipLocked(groupId: GroupId): GroupChoreSettings? =
+        jpa.lockForUpdateSkipLocked(groupId.value)?.toDomain()
 }

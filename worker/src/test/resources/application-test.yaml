@@ -1,0 +1,11 @@
+# Activated only by the test suite (@ActiveProfiles("test")).
+# Datasource is supplied by Testcontainers, not by local/prod property files.
+
+spring:
+  main:
+    web-application-type: none
+
+logging:
+  level:
+    root: WARN
+    tk.vhhg.choredebt: WARN

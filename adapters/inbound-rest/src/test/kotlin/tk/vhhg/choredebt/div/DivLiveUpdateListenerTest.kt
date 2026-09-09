@@ -65,9 +65,9 @@ class DivLiveUpdateListenerTest {
             cardsFactory = factory,
             sseHub = hub,
         )
-        val eachOwe = EachOweService(debtRepo, personRepo, listener)
+        val eachOwe = EachOweService(debtRepo, personRepo, listener::onGroupDebtsChanged)
         val split = SplitDebtService(eachOwe)
-        val cancel = CancelDebtTransactionService(debtRepo, personRepo, listener)
+        val cancel = CancelDebtTransactionService(debtRepo, personRepo, listener::onGroupDebtsChanged)
         val controller = DebtsDivController(
             authRepository = LiveUpdateAuthRepository("me" to me.id),
             getGroupService = GetGroupService(personRepo),

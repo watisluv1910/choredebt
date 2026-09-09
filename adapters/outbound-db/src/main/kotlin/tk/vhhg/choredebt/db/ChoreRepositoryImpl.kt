@@ -95,6 +95,17 @@ class ChoreRepositoryImpl(
         choreJpaRepository.lockById(choreId.value)?.toChore()
 
     /**
+     * Load one responsibility row under a pessimistic write lock.
+     *
+     * @param choreId  chore of the row.
+     * @param personId assignee on the row.
+     *
+     * @return mapped assignment, or `null` if missing.
+     */
+    override fun lockResponsibility(choreId: ChoreId, personId: PersonId): ChoreResponsibility? =
+        responsibilityJpaRepository.lockByChoreAndPerson(choreId.value, personId.value)?.toDomain()
+
+    /**
      * Responsibility rows for one chore.
      *
      * @param choreId chore whose assignments are listed.

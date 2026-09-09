@@ -6,7 +6,7 @@ For **DivKit Kotlin DSL syntax only** (how to compose UI with `divan-dsl`), see 
 
 ## Project Overview
 
-ChoreDebt is a Spring Boot application for tracking shared expenses and debts within groups. The project follows hexagonal architecture principles.
+ChoreDebt is a Spring Boot application for tracking shared expenses and debts within groups. The project follows hexagonal architecture principles. See [ARCHITECTURE.md](ARCHITECTURE.md) for modules, the web/worker split, live updates, and the daily job.
 
 ## Architecture
 
@@ -26,11 +26,11 @@ The project is organized into modules following hexagonal/clean architecture:
   - Orchestrates domain entities and repositories
   - Depends only on `domain/` module
 
-- **`adapters/`**: Infrastructure adapters and delivery mechanisms
-  - `inbound-rest/`: REST API controllers (including DivKit UI)
-  - `inbound-tg/`: Telegram bot adapter
-  - `outbound-db/`: Database implementations
-  - Adapters depend on `usecase/`, not on each other
+- **`web/`**: HTTP application (`ChoredebtWebApplication`) — inbound-web, inbound-rest, outbound-db
+- **`worker/`**: Telegram worker (`ChoredebtWorkerApplication`) — inbound-tg, outbound-db, daily chore job
+
+Adapters depend on `usecase/`, not on each other. Classpath is the gate between
+web and worker: no `web`/`worker` Spring profiles.
 
 ### Key Principles
 

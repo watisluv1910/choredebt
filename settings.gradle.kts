@@ -1,6 +1,7 @@
 rootProject.name = "choredebt"
 
-include("bootstrap")
+include("web")
+include("worker")
 include("domain")
 include("usecase")
 include("test-support")

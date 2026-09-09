@@ -1,15 +1,16 @@
 FROM eclipse-temurin:21-jre-alpine
 
 ARG APP_VERSION=dev
+ARG APP_JAR=web/build/libs/web.jar
 
-LABEL org.opencontainers.image.title="ChoreDebt" \
-      org.opencontainers.image.description="Group debts and household chores service" \
+LABEL org.opencontainers.image.title="ChoreDebt web" \
+      org.opencontainers.image.description="Group debts and household chores web/API" \
       org.opencontainers.image.version="${APP_VERSION}" \
       org.opencontainers.image.source="https://git.sourcecraft.dev/nasevich-vlasd-03/choredebt"
 
 WORKDIR /app
 
-COPY bootstrap/build/libs/bootstrap.jar /app/choredebt.jar
+COPY ${APP_JAR} /app/choredebt.jar
 
 USER 10001:10001
 
