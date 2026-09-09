@@ -1,5 +1,6 @@
 package tk.vhhg.choredebt.db
 
+import jakarta.persistence.EntityManager
 import org.springframework.data.domain.Limit
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Repository
@@ -22,7 +23,8 @@ import java.time.Instant
 @Repository
 class DebtRepositoryImpl(
     private val debtJpaRepository: DebtJpaRepository,
-    val personJpaRepository: PersonJpaRepository
+    val personJpaRepository: PersonJpaRepository,
+    private val entityManager: EntityManager,
 ) : DebtRepository {
     companion object {
         /** Bit width used to pack two person ids into one map key. */
@@ -229,14 +231,17 @@ class DebtRepositoryImpl(
     }
 
     /**
-     * Next unused transaction id for the group ([getLastTransactionId] plus one).
+     * Next unused transaction id from `debt_operation_id_seq`.
      *
-     * @param groupId group whose `operation_id` sequence is read.
+     * @param groupId unused; ids are allocated from a global sequence.
      *
-     * @return `max(transactionId) + 1`, or `1` when none exist.
+     * @return the next sequence value.
      */
     override fun getNextTransactionId(groupId: GroupId): Long {
-        return getLastTransactionId(groupId) + 1
+        val value = entityManager
+            .createNativeQuery("SELECT nextval('debt_operation_id_seq')")
+            .singleResult as Number
+        return value.toLong()
     }
 
     /**

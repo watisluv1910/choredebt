@@ -99,7 +99,7 @@ class AuthRepositoryImpl(
 
         val joiningExistingGroup = groupPassword != null
         val groupId = if (groupPassword == null) {
-            groupPasswordJpaRepository.findNextId()
+            groupPasswordJpaRepository.findNextId().toInt()
         } else {
             groupPasswordRepository.findByPassword(groupPassword)?.value
         } ?: return AuthResult.GroupCodeIncorrect

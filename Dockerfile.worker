@@ -1,0 +1,20 @@
+FROM eclipse-temurin:21-jre-alpine
+
+ARG APP_VERSION=dev
+ARG APP_JAR=worker/build/libs/worker.jar
+
+LABEL org.opencontainers.image.title="ChoreDebt worker" \
+      org.opencontainers.image.description="ChoreDebt Telegram bot and daily chore job" \
+      org.opencontainers.image.version="${APP_VERSION}" \
+      org.opencontainers.image.source="https://git.sourcecraft.dev/nasevich-vlasd-03/choredebt"
+
+WORKDIR /app
+
+COPY ${APP_JAR} /app/choredebt.jar
+
+USER 10001:10001
+
+HEALTHCHECK --interval=15s --timeout=5s --start-period=60s --retries=6 \
+    CMD pidof java >/dev/null || exit 1
+
+ENTRYPOINT ["java", "-jar", "/app/choredebt.jar"]

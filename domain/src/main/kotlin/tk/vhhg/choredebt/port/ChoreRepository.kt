@@ -72,6 +72,17 @@ interface ChoreRepository {
     fun lock(choreId: ChoreId): Chore?
 
     /**
+     * Locked read of one responsibility row, for concurrent missed-day increments.
+     *
+     * @param choreId  chore of the row.
+     * @param personId assignee on the row.
+     *
+     * @return the row, or `null` if it does not exist.
+     */
+    fun lockResponsibility(choreId: ChoreId, personId: PersonId): ChoreResponsibility? =
+        listResponsibilities(choreId).find { it.personId == personId }
+
+    /**
      * List responsibility rows for one chore.
      *
      * @param choreId chore whose responsibilities are requested.

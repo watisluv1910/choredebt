@@ -1,6 +1,10 @@
 # ChoreDebt
 
-Kotlin / Spring Boot service for group debts and household chores. Hexagonal modules:
+Kotlin / Spring Boot service for group debts and household chores. Hexagonal
+modules and a two-process deploy (web + worker) are described in
+[ARCHITECTURE.md](ARCHITECTURE.md).
+
+Hexagonal modules:
 
 - `domain` — models and ports
 - `usecase` — application services
@@ -9,16 +13,19 @@ Kotlin / Spring Boot service for group debts and household chores. Hexagonal mod
 - `adapters/inbound-tg` — Telegram bot and chore reminder scheduler
 - `adapters/outbound-db` — PostgreSQL / JPA / Flyway
 - `test-support` — shared Testcontainers PostgreSQL base for integration tests
-- `bootstrap` — Spring Boot application
+- `web` — HTTP application (DivKit, Thymeleaf, SSE, Postgres LISTEN)
+- `worker` — Telegram long-poller and daily chore job
 
 ## Run
 
 ```bash
 ./gradlew test             # unit + integration tests (profile `test`, Testcontainers PostgreSQL; Docker required)
-./gradlew local            # Docker Compose Postgres + bootRun with profile `local`
-./gradlew :bootstrap:bootJar
-./gradlew dockerBuild       # build and load one local Docker image
-./gradlew deploy           # verify, build, and push the Docker Hub image
+./gradlew local            # Docker Compose Postgres + one web process + one worker process
+./gradlew :web:bootRunLocal
+./gradlew :worker:bootRunLocal
+./gradlew :web:bootJar :worker:bootJar
+./gradlew dockerBuild      # build and load web + worker images
+./gradlew deploy          # verify, build, and push both Docker Hub images
 ```
 
 | Profile | Purpose                                                                                                                                                      |
@@ -32,11 +39,12 @@ machine.
 
 ## Docker image and deployment
 
-The default repository is `watisluv/choredebt`; override it with
-`CHOREDEBT_IMAGE` in `.env` or the process environment. `./gradlew dockerBuild`
-builds the Boot JAR and loads the `DOCKER_PLATFORM` image into the local Docker
-daemon. `./gradlew deploy` runs every subproject check and publishes a
-multi-platform image for `DOCKER_PLATFORMS`, tagged with both
+The default repositories are `watisluv/choredebt` (web) and
+`watisluv/choredebt-worker`; override them with `CHOREDEBT_IMAGE` /
+`CHOREDEBT_WORKER_IMAGE` in `.env` or the process environment. `./gradlew dockerBuild`
+builds both Boot JARs and loads the `DOCKER_PLATFORM` images into the local Docker
+daemon. `./gradlew deploy` runs every subproject check and publishes
+multi-platform images for `DOCKER_PLATFORMS`, tagged with both
 `CHOREDEBT_IMAGE_TAG` and the Gradle project version.
 
 Authenticate once with `docker login`, or provide `DOCKER_USERNAME` and
@@ -48,16 +56,20 @@ For the first server deployment:
 ```bash
 cp .env.example .env
 # Set strong, non-empty DB_PASSWORD and AUTH_JWT_SECRET values in .env.
-# Set BOT_TOKEN only when this instance should own Telegram polling.
+# Set BOT_TOKEN only on the worker (Compose already passes it only to choredebt-worker).
 docker compose up -d
 ```
 
 Compose loads application defaults from `.env.example`, then overrides them
-from the gitignored `.env`. It pulls the configured ChoreDebt image, waits for
-PostgreSQL to become healthy, starts the service with the `prod` profile, and
-Flyway applies pending migrations. Subsequent `docker compose up -d` calls pull
-the selected tag again because the application service uses `pull_policy:
+from the gitignored `.env`. It pulls the web and worker images, waits for
+PostgreSQL to become healthy, starts **one web** and **one worker** with the
+`prod` profile, and Flyway applies pending migrations (both processes may migrate;
+Postgres serializes that). Subsequent `docker compose up -d` calls pull
+the selected tags again because the application services use `pull_policy:
 always`.
+
+Scale web with more `choredebt-web` replicas; keep a **single** worker.
+Do not buffer `/app/events` or `/div/sse` on a load balancer.
 
 PostgreSQL is published on loopback only; the application listens on `APP_PORT`. 
 Keep `WEB_SECURE_COOKIES=true` behind HTTPS,
@@ -128,7 +140,7 @@ ChoreDebt application during this short window also prevents its scheduler or
 users from changing the target data:
 
 ```bash
-docker compose stop choredebt
+docker compose stop choredebt-web choredebt-worker
 
 bash scripts/migration/import-chore-bot.sh \
   --sqlite /path/to/chore-bot/chores.db \
@@ -139,7 +151,7 @@ bash scripts/migration/import-chore-bot.sh \
   --group-id <choredebt-group-id> \
   --apply
 
-docker compose up -d --wait choredebt
+docker compose up -d --wait choredebt-web choredebt-worker
 ```
 
 The interactive run requires typing `APPLY <choredebt-group-id>`. Use

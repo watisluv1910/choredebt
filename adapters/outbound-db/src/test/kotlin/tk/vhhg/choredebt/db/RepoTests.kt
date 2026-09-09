@@ -119,7 +119,7 @@ class RepoTests(
             personRepo.create("Pou", 1),
             personRepo.create("Mary", 1),
         )
-        var transactionIdDiff = debtRepo.getLastTransactionId(GroupId(1))
+        val lastTxBefore = debtRepo.getLastTransactionId(GroupId(1))
         // Act
         val txSize = SplitDebtService(EachOweService(debtRepo, personRepo)).invoke(
             people[0].id,
@@ -128,9 +128,9 @@ class RepoTests(
             ""
         )?.body?.size
         // Assert
-        transactionIdDiff = debtRepo.getLastTransactionId(GroupId(1)) - transactionIdDiff
+        val lastTxAfter = debtRepo.getLastTransactionId(GroupId(1))
         val balances: List<Balance> = debtRepo.getGroupBalance(people[0].id, GroupId(1))
-        assert(transactionIdDiff == 1L)
+        assertTrue(lastTxAfter > lastTxBefore)
         assert(txSize == people.size - 1)
         assert(balances == listOf(
             Balance(
@@ -363,7 +363,8 @@ class RepoTests(
         )
         // Assert
         val fullHistory = debtRepo.getHistoryAtAndAfter(start, GroupId(1))
-        assert(fullHistory.size == 2)
+        assertEquals(2, fullHistory.size)
+        val txId = fullHistory.map { it.transactionId }.distinct().single()
         assert(
             fullHistory.any {
                         it.person1 == people[0] &&
@@ -371,7 +372,7 @@ class RepoTests(
                         it.amount == 1111L &&
                         it.groupId == GroupId(value = 1) &&
                         it.operationType == OperationType.DEBT &&
-                        it.transactionId == 1L &&
+                        it.transactionId == txId &&
                         it.reason == "reason" &&
                         it.cancelled == null && !it.hasCorrespondingDebt
             }
@@ -383,7 +384,7 @@ class RepoTests(
                         it.amount == 1111L &&
                         it.groupId == GroupId(value = 1) &&
                         it.operationType == OperationType.DEBT &&
-                        it.transactionId == 1L &&
+                        it.transactionId == txId &&
                         it.reason == "reason" &&
                         it.cancelled == null && !it.hasCorrespondingDebt
             }

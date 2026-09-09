@@ -23,12 +23,12 @@ interface GroupPasswordJpaRepository : JpaRepository<GroupPasswordEntity, Int> {
     fun findByPassword(password: String): GroupPasswordEntity?
 
     /**
-     * Next unused group id inferred from existing people.
+     * Next unused group id from `group_id_seq`.
      *
-     * @return `MAX(persons.group_id) + 1`, or `1` if none exist.
+     * @return the next sequence value.
      */
-    @Query("SELECT COALESCE(MAX(p.groupId) + 1, 1) from PersonEntity p WHERE p.groupId IS NOT NULL")
-    fun findNextId(): Int
+    @Query(value = "SELECT nextval('group_id_seq')", nativeQuery = true)
+    fun findNextId(): Long
 
     /**
      * Join-code row for a group.

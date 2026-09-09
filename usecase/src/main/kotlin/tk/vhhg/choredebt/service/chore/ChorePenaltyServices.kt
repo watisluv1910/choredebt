@@ -8,7 +8,9 @@ import tk.vhhg.choredebt.log.forLog
 import tk.vhhg.choredebt.model.ChoreRules
 import tk.vhhg.choredebt.model.GroupId
 import tk.vhhg.choredebt.model.PersonId
+import tk.vhhg.choredebt.port.AlwaysClaimChorePenaltyLedger
 import tk.vhhg.choredebt.port.ChoreEventRepository
+import tk.vhhg.choredebt.port.ChorePenaltyLedger
 import tk.vhhg.choredebt.port.ChoreRepository
 import tk.vhhg.choredebt.port.DebtRepository
 import tk.vhhg.choredebt.port.GroupChoreSettingsRepository
@@ -51,8 +53,7 @@ class IncrementMissedDaysService(
         for (event in eventRepository.listOpen(groupId)) {
             val chore = choreRepository.find(event.choreId) ?: continue
             val overdue = ChoreRules.isOverdue(event.assignedAt, now, chore.overdueAfterDays)
-            val rows = choreRepository.listResponsibilities(chore.id)
-            val row = rows.find { it.personId == event.assignedPersonId } ?: continue
+            val row = choreRepository.lockResponsibility(chore.id, event.assignedPersonId) ?: continue
             if (!ChoreRules.shouldIncrementMissed(row.lastIncrementDate, today, overdue)) continue
             choreRepository.saveResponsibility(
                 row.copy(daysMissed = row.daysMissed + 1, lastIncrementDate = today)
@@ -153,6 +154,7 @@ class EvaluateChorePenaltiesService(
     private val personRepository: PersonRepository,
     private val punishmentService: PunishmentService,
     private val clock: Clock,
+    private val ledger: ChorePenaltyLedger = AlwaysClaimChorePenaltyLedger,
 ) {
 
     private val log = KotlinLogging.logger {}
@@ -175,12 +177,14 @@ class EvaluateChorePenaltiesService(
             return 0
         }
         val now = clock.instant()
+        val today = now.atZone(settings.zoneId).toLocalDate()
         val members = personRepository.getPeopleInGroup(groupId)
         var created = 0
         for (event in eventRepository.listOpen(groupId)) {
             val chore = choreRepository.find(event.choreId) ?: continue
             if (!chore.punishable || !chore.penaltyEnabled) continue
             if (!ChoreRules.isOverdue(event.assignedAt, now, chore.overdueAfterDays)) continue
+            if (!ledger.tryClaim(event.id, today)) continue
             for (other in members) {
                 if (other.id == event.assignedPersonId) continue
                 if (punishmentService(

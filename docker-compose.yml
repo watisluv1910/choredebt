@@ -27,7 +27,7 @@ services:
       start_period: 10s
     stop_grace_period: 30s
 
-  choredebt:
+  choredebt-web:
     <<: *app-environment
     image: "${CHOREDEBT_IMAGE:-watisluv/choredebt}:${CHOREDEBT_IMAGE_TAG:-latest}"
     pull_policy: always
@@ -58,6 +58,37 @@ services:
       timeout: 5s
       retries: 6
       start_period: 180s
+    stop_grace_period: 30s
+
+  choredebt-worker:
+    <<: *app-environment
+    image: "${CHOREDEBT_WORKER_IMAGE:-watisluv/choredebt-worker}:${CHOREDEBT_IMAGE_TAG:-latest}"
+    pull_policy: always
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_ADDRESS: jdbc:postgresql://postgres:5432
+      DB_NAME: ${DB_NAME:-choredebt}
+      DB_USER: ${DB_USER:-choredebt}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?Set AUTH_JWT_SECRET in .env}
+      BOT_TOKEN: ${BOT_TOKEN:-}
+      JAVA_TOOL_OPTIONS: "${JAVA_TOOL_OPTIONS:--XX:InitialRAMPercentage=20.0 -XX:MaxRAMPercentage=65.0 -XX:+ExitOnOutOfMemoryError}"
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "pidof java >/dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
     stop_grace_period: 30s
 
 volumes:

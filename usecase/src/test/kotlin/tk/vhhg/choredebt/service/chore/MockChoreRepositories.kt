@@ -126,6 +126,11 @@ class MockGroupChoreSettingsRepository : GroupChoreSettingsRepository {
 
     override fun listAll() = byGroup.values.toList()
 
+    var skipLock: Boolean = false
+
+    override fun lockForUpdateSkipLocked(groupId: GroupId) =
+        if (skipLock) null else find(groupId)
+
     fun clear() {
         byGroup.clear()
     }
