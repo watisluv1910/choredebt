@@ -1,7 +1,10 @@
 package tk.vhhg.choredebt.service.chore
 
+import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import tk.vhhg.choredebt.log.AppMarkers
+import tk.vhhg.choredebt.log.forLog
 import tk.vhhg.choredebt.model.ChoreRules
 import tk.vhhg.choredebt.model.GroupId
 import tk.vhhg.choredebt.model.PersonId
@@ -26,6 +29,9 @@ class IncrementMissedDaysService(
     private val settingsRepository: GroupChoreSettingsRepository,
     private val clock: Clock,
 ) {
+
+    private val log = KotlinLogging.logger {}
+
     /**
      * Add one missed day to the assignee's responsibility row when the open event is overdue.
      *
@@ -53,6 +59,7 @@ class IncrementMissedDaysService(
             )
             updated++
         }
+        log.debug(AppMarkers.JOB) { "missed days group=${groupId.value} updated=$updated" }
         return updated
     }
 }
@@ -70,6 +77,9 @@ class PunishmentService(
     private val personRepository: PersonRepository,
     private val liveUpdates: GroupDebtsChangedPort = NoOpGroupDebtsChangedPort,
 ) {
+
+    private val log = KotlinLogging.logger {}
+
     /**
      * Record that `punishedOne` owes `amount` cents to `other`.
      *
@@ -119,6 +129,9 @@ class PunishmentService(
             createdAt = Instant.now(),
         ) ?: return null
         notifyGroupDebtsChanged(liveUpdates, groupId)
+        log.info(AppMarkers.DEBT) {
+            "punishment stored punished=${punishedOne.value} other=${other.value} amount=$amount reason=${reason.forLog()} tx=${op.transactionId}"
+        }
         return op
     }
 }
@@ -141,6 +154,9 @@ class EvaluateChorePenaltiesService(
     private val punishmentService: PunishmentService,
     private val clock: Clock,
 ) {
+
+    private val log = KotlinLogging.logger {}
+
     /**
      * Fine the assignee of each overdue open event toward every other group member.
      *
@@ -154,7 +170,10 @@ class EvaluateChorePenaltiesService(
     @Transactional
     operator fun invoke(groupId: GroupId): Int {
         val settings = settingsRepository.getOrCreate(groupId)
-        if (!settings.penaltyEnabled) return 0
+        if (!settings.penaltyEnabled) {
+            log.debug(AppMarkers.JOB) { "penalties skipped group=${groupId.value} flag off" }
+            return 0
+        }
         val now = clock.instant()
         val members = personRepository.getPeopleInGroup(groupId)
         var created = 0
@@ -175,6 +194,7 @@ class EvaluateChorePenaltiesService(
                 }
             }
         }
+        log.info(AppMarkers.JOB) { "penalties evaluated group=${groupId.value} created=$created" }
         return created
     }
 }

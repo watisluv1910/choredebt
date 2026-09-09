@@ -1,7 +1,10 @@
 package tk.vhhg.choredebt.service.debt
 
+import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import tk.vhhg.choredebt.log.AppMarkers
+import tk.vhhg.choredebt.log.LogContext
 import tk.vhhg.choredebt.model.DebtOperation
 import tk.vhhg.choredebt.model.PersonId
 import tk.vhhg.choredebt.port.DebtRepository
@@ -19,6 +22,9 @@ class CancelDebtTransactionService(
     val personRepository: PersonRepository,
     private val liveUpdates: GroupDebtsChangedPort = NoOpGroupDebtsChangedPort,
 ) {
+
+    private val log = KotlinLogging.logger {}
+
     /**
      * Latest group transaction if the actor owns it, without removing it.
      *
@@ -32,7 +38,12 @@ class CancelDebtTransactionService(
         val tx = debtRepository.getLastTransaction(groupId)
 
         if (tx.isEmpty()) return null
-        if (!personId.ownsTx(tx[0])) return null
+        if (!personId.ownsTx(tx[0])) {
+            log.debug(AppMarkers.HISTORY) {
+                "cancel peek denied person=${personId.value} tx=${tx[0].transactionId}"
+            }
+            return null
+        }
 
         return tx
     }
@@ -50,12 +61,19 @@ class CancelDebtTransactionService(
      */
     @Transactional
     operator fun invoke(personId: PersonId): List<DebtOperation>? {
-        val tx = peek(personId) ?: return null
+        val tx = peek(personId) ?: run {
+            log.warn(AppMarkers.HISTORY) { "cancel denied person=${personId.value}" }
+            return null
+        }
 
         val groupId = tx[0].groupId
+        LogContext.setGroup(groupId)
 
         debtRepository.removeTransaction(tx[0].transactionId, groupId)
         notifyGroupDebtsChanged(liveUpdates, groupId)
+        log.info(AppMarkers.HISTORY) {
+            "cancelled tx=${tx[0].transactionId} ops=${tx.size} person=${personId.value}"
+        }
         return tx
     }
 

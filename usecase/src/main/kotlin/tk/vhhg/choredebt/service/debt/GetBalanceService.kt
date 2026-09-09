@@ -1,7 +1,10 @@
 package tk.vhhg.choredebt.service.debt
 
+import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import tk.vhhg.choredebt.log.AppMarkers
+import tk.vhhg.choredebt.log.LogContext
 import tk.vhhg.choredebt.model.Balance
 import tk.vhhg.choredebt.model.PersonId
 import tk.vhhg.choredebt.port.DebtRepository
@@ -16,6 +19,8 @@ class GetBalanceService(
     private val personRepository: PersonRepository,
 ) {
 
+    private val log = KotlinLogging.logger {}
+
     /**
      * List [Balance] rows for every pair in the actor's group.
      *
@@ -26,6 +31,9 @@ class GetBalanceService(
     @Transactional
     operator fun invoke(personId: PersonId): List<Balance> {
         val groupId = personRepository[personId]?.groupId ?: return emptyList()
-        return debtRepository.getGroupBalance(personId, groupId)
+        LogContext.setGroup(groupId)
+        val balances = debtRepository.getGroupBalance(personId, groupId)
+        log.debug(AppMarkers.DEBT) { "balance person=${personId.value} pairs=${balances.size}" }
+        return balances
     }
 }

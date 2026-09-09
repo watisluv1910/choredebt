@@ -113,6 +113,7 @@ object WebFormats {
     @JvmStatic
     fun balanceLine(balance: Balance): String {
         if (balance.amount == 0L) return ""
+
         val debtor: Person
         val creditor: Person
         if (balance.amount > 0L) {
@@ -122,6 +123,7 @@ object WebFormats {
             debtor = balance.person1
             creditor = balance.person2
         }
+
         return "${debtor.name} ${owesVerb(debtor)} ${creditor.dative} ${money(balance.amount)}"
     }
 
@@ -135,6 +137,7 @@ object WebFormats {
     @JvmStatic
     fun operationLine(op: DebtOperation): String {
         val amount = money(op.amount)
+
         val p1: Person
         val p2: Person
         if (isPerson1First(op)) {
@@ -144,6 +147,7 @@ object WebFormats {
             p2 = op.person1
             p1 = op.person2
         }
+
         val verb = when {
             p2.gender == Gender.FEMALE && op.operationType == OperationType.CHORE -> "внесла в общий фонд"
             p2.gender == Gender.MALE && op.operationType == OperationType.CHORE -> "внёс в общий фонд"
@@ -154,6 +158,7 @@ object WebFormats {
             op.operationType == OperationType.RETURN -> "вернул"
             else -> "должен"
         }
+
         return if (op.operationType == OperationType.CHORE) {
             "${p2.name} $verb $amount"
         } else {

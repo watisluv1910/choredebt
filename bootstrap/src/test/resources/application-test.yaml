@@ -6,3 +6,8 @@ web:
 
 chore:
   legacy-punish-http: false
+
+logging:
+  level:
+    root: WARN
+    tk.vhhg.choredebt: WARN

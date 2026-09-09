@@ -1,6 +1,10 @@
 spring:
   application:
     name: choredebt
+logging:
+  level:
+    root: WARN
+    tk.vhhg.choredebt: INFO
 auth:
   issuer: choredebt
   jwtSecret: B6+nRaNlEEEu37P3oc6tmHNINIjbaQH0

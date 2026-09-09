@@ -1,7 +1,10 @@
 package tk.vhhg.choredebt.service.debt
 
+import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import tk.vhhg.choredebt.log.AppMarkers
+import tk.vhhg.choredebt.log.LogContext
 import tk.vhhg.choredebt.model.HistoryPage
 import tk.vhhg.choredebt.model.HistoryPageFilter
 import tk.vhhg.choredebt.model.PersonId
@@ -23,6 +26,8 @@ class GetHistoryPageService(
     private val debtRepository: DebtRepository,
     private val personRepository: PersonRepository,
 ) {
+
+    private val log = KotlinLogging.logger {}
     /**
      * Load one page of [tk.vhhg.choredebt.model.HistoryTransaction]s for the actor's group.
      *
@@ -42,10 +47,17 @@ class GetHistoryPageService(
     ): HistoryPage {
         val groupId = personRepository[personId]?.groupId
             ?: return HistoryPage(emptyList(), null)
-        return if (filter.active) {
+        LogContext.setGroup(groupId)
+        val page = if (filter.active) {
             debtRepository.getFilteredHistoryPage(groupId, cursor, limit, filter)
         } else {
             debtRepository.getHistoryPage(groupId, cursor, limit)
         }
+        log.debug(AppMarkers.HISTORY) {
+            "history-page person=${personId.value} cursor=$cursor limit=$limit " +
+                "filter=${filter.active} author=${filter.authorId} participants=${filter.participantIds.size} " +
+                "items=${page.items.size} next=${page.nextCursor}"
+        }
+        return page
     }
 }

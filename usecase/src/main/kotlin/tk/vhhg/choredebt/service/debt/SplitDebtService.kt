@@ -1,7 +1,10 @@
 package tk.vhhg.choredebt.service.debt
 
+import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import tk.vhhg.choredebt.log.AppMarkers
+import tk.vhhg.choredebt.log.forLog
 import tk.vhhg.choredebt.model.PersonId
 import tk.vhhg.choredebt.model.Transaction
 
@@ -11,6 +14,8 @@ import tk.vhhg.choredebt.model.Transaction
  */
 @Service
 class SplitDebtService(private val eachOwe: EachOweService) {
+
+    private val log = KotlinLogging.logger {}
 
     /**
      * Split `amount` across `obligors` and record the resulting debts.
@@ -34,12 +39,27 @@ class SplitDebtService(private val eachOwe: EachOweService) {
     ): Transaction? {
         val splitAmount = amount / obligors.size +
                 if (amount % obligors.size == 0L) 0L else 1L
-        return eachOwe(
+
+        log.debug(AppMarkers.DEBT) {
+            "split person=${personId.value} obligors=${obligors.size} amount=$amount share=$splitAmount reason=${reason.forLog()}"
+        }
+
+        val tx = eachOwe(
             personId,
             obligors,
             splitAmount,
             reason
         )?.copy(totalAmount = amount)
+
+        if (tx == null) {
+            log.warn(AppMarkers.DEBT) { "split failed person=${personId.value} amount=$amount" }
+        } else {
+            log.info(AppMarkers.DEBT) {
+                "split stored person=${personId.value} ops=${tx.body.size} amount=$amount"
+            }
+        }
+
+        return tx
     }
 
 }

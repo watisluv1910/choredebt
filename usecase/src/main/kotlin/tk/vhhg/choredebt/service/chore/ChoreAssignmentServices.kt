@@ -1,7 +1,10 @@
 package tk.vhhg.choredebt.service.chore
 
+import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import tk.vhhg.choredebt.log.AppMarkers
+import tk.vhhg.choredebt.log.LogContext
 import tk.vhhg.choredebt.model.Chore
 import tk.vhhg.choredebt.model.ChoreEvent
 import tk.vhhg.choredebt.model.ChoreEventId
@@ -41,6 +44,9 @@ class AssignDueChoresService(
     private val clock: Clock,
     private val liveUpdates: GroupChoresChangedPort = NoOpGroupChoresChangedPort,
 ) {
+
+    private val log = KotlinLogging.logger {}
+
     /**
      * Assign every due, non-archived chore in the group that has no open event.
      *
@@ -60,6 +66,7 @@ class AssignDueChoresService(
             if (assignIfDue(chore, now, zone) != null) created++
         }
         if (created > 0) notifyGroupChoresChanged(liveUpdates, groupId)
+        log.debug(AppMarkers.JOB) { "assign due group=${groupId.value} created=$created" }
         return created
     }
 
@@ -144,6 +151,7 @@ class TakeChoreEventService(
     private val personRepository: PersonRepository,
     private val liveUpdates: GroupChoresChangedPort = NoOpGroupChoresChangedPort,
 ) {
+    private val log = KotlinLogging.logger {}
     /**
      * Reassign an open event to `actor` and record `takenBy`.
      *
@@ -170,12 +178,14 @@ class TakeChoreEventService(
     @Transactional
     operator fun invoke(actor: PersonId, eventIds: List<ChoreEventId>): List<ChoreEvent> {
         val groupId = personRepository[actor]?.groupId ?: return emptyList()
+        LogContext.setGroup(groupId)
         val updated = eventIds.distinct().mapNotNull { eventId ->
             val event = eventRepository.find(eventId) ?: return@mapNotNull null
             if (!event.isOpen || event.groupId != groupId) return@mapNotNull null
             eventRepository.update(event.copy(assignedPersonId = actor, takenBy = actor))
         }
         if (updated.isNotEmpty()) notifyGroupChoresChanged(liveUpdates, groupId)
+        log.info(AppMarkers.CHORE) { "take events actor=${actor.value} taken=${updated.size}" }
         return updated
     }
 }
@@ -193,6 +203,9 @@ class CompleteChoreEventsService(
     private val clock: Clock,
     private val liveUpdates: GroupChoresChangedPort = NoOpGroupChoresChangedPort,
 ) {
+
+    private val log = KotlinLogging.logger {}
+
     /**
      * Complete each distinct open event in `eventIds` as `actor`.
      *
@@ -210,6 +223,7 @@ class CompleteChoreEventsService(
     operator fun invoke(actor: PersonId, eventIds: List<ChoreEventId>): List<ChoreEvent> {
         if (eventIds.isEmpty()) return emptyList()
         val groupId = personRepository[actor]?.groupId ?: return emptyList()
+        LogContext.setGroup(groupId)
         val now = clock.instant()
         val zone = settingsRepository.getOrCreate(groupId).zoneId
         val completed = mutableListOf<ChoreEvent>()
@@ -231,6 +245,7 @@ class CompleteChoreEventsService(
             }
         }
         if (completed.isNotEmpty()) notifyGroupChoresChanged(liveUpdates, groupId)
+        log.info(AppMarkers.CHORE) { "complete events actor=${actor.value} completed=${completed.size}" }
         return completed
     }
 

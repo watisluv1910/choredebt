@@ -1,7 +1,10 @@
 package tk.vhhg.choredebt.service.chore
 
+import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import tk.vhhg.choredebt.log.AppMarkers
+import tk.vhhg.choredebt.log.LogContext
 import tk.vhhg.choredebt.model.GroupChoreSettings
 import tk.vhhg.choredebt.model.PersonId
 import tk.vhhg.choredebt.port.GroupChoreSettingsRepository
@@ -31,6 +34,9 @@ class GetGroupChoreSettingsService(
     private val settingsRepository: GroupChoreSettingsRepository,
     private val personRepository: PersonRepository,
 ) {
+
+    private val log = KotlinLogging.logger {}
+
     /**
      * Return the group's [GroupChoreSettings], creating a row when none exists.
      *
@@ -41,7 +47,12 @@ class GetGroupChoreSettingsService(
     @Transactional
     operator fun invoke(actor: PersonId): GroupChoreSettings? {
         val groupId = personRepository[actor]?.groupId ?: return null
-        return settingsRepository.getOrCreate(groupId)
+        LogContext.setGroup(groupId)
+        val settings = settingsRepository.getOrCreate(groupId)
+        log.debug(AppMarkers.SETTINGS) {
+            "settings loaded actor=${actor.value} reminderHour=${settings.reminderHour} penalty=${settings.penaltyEnabled}"
+        }
+        return settings
     }
 }
 
@@ -53,6 +64,9 @@ class UpdateGroupChoreSettingsService(
     private val settingsRepository: GroupChoreSettingsRepository,
     private val personRepository: PersonRepository,
 ) {
+
+    private val log = KotlinLogging.logger {}
+
     /**
      * Replace timezone, reminder hour, group chat id, and the group penalty flag.
      *
@@ -67,8 +81,9 @@ class UpdateGroupChoreSettingsService(
     @Transactional
     operator fun invoke(actor: PersonId, draft: GroupChoreSettingsDraft): GroupChoreSettings? {
         val groupId = personRepository[actor]?.groupId ?: return null
+        LogContext.setGroup(groupId)
         val current = settingsRepository.getOrCreate(groupId)
-        return settingsRepository.save(
+        val saved = settingsRepository.save(
             current.copy(
                 zoneId = draft.zoneId,
                 reminderHour = draft.reminderHour,
@@ -76,5 +91,9 @@ class UpdateGroupChoreSettingsService(
                 penaltyEnabled = draft.penaltyEnabled,
             )
         )
+        log.info(AppMarkers.SETTINGS) {
+            "settings saved actor=${actor.value} reminderHour=${draft.reminderHour} penalty=${draft.penaltyEnabled} zone=${draft.zoneId.id}"
+        }
+        return saved
     }
 }

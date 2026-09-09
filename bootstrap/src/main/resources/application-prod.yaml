@@ -39,3 +39,8 @@ web:
 
 chore:
   legacy-punish-http: ${CHORE_LEGACY_PUNISH_HTTP:false}
+
+logging:
+  level:
+    root: WARN
+    tk.vhhg.choredebt: INFO

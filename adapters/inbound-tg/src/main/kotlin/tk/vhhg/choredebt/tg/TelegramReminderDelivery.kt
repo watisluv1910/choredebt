@@ -3,8 +3,10 @@ package tk.vhhg.choredebt.tg
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.stereotype.Component
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage
+import tk.vhhg.choredebt.log.AppMarkers
 import tk.vhhg.choredebt.model.ChoreReminderBatch
 import tk.vhhg.choredebt.port.ReminderDeliveryPort
+import io.github.oshai.kotlinlogging.KotlinLogging
 
 /**
  * Sends a [ChoreReminderBatch] through [TelegramBot] when the bot exists.
@@ -20,16 +22,31 @@ import tk.vhhg.choredebt.port.ReminderDeliveryPort
 class TelegramReminderDelivery(
     private val bot: ObjectProvider<TelegramBot>,
 ) : ReminderDeliveryPort {
+
+    private val log = KotlinLogging.logger {}
+
     /**
      * Deliver one reminder batch, or no-op when the bot bean is unavailable.
      *
      * @param batch texts and chat ids produced by [tk.vhhg.choredebt.service.chore.RunDailyChoreJobService].
      */
     override fun deliver(batch: ChoreReminderBatch) {
-        val sender = bot.ifAvailable ?: return
+        val sender = bot.ifAvailable
+        if (sender == null) {
+            log.debug(AppMarkers.TELEGRAM) { "reminder skip no bot" }
+            return
+        }
         fun send(chatId: Long, text: String?) {
             if (text.isNullOrBlank()) return
             runCatching { sender.execute(SendMessage(chatId.toString(), text)) }
+                .onSuccess {
+                    log.info(AppMarkers.TELEGRAM) { "reminder delivered chat=$chatId" }
+                }
+                .onFailure { error ->
+                    log.warn(AppMarkers.TELEGRAM, error) {
+                        "reminder send failed chat=$chatId"
+                    }
+                }
         }
         batch.groupChatId?.let { chatId ->
             send(chatId, batch.groupTodo)

@@ -4,7 +4,10 @@ import org.springframework.stereotype.Component
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardButton
+import tk.vhhg.choredebt.log.AppMarkers
+import tk.vhhg.choredebt.log.LogContext
 import tk.vhhg.choredebt.model.ChoreEventId
+import io.github.oshai.kotlinlogging.KotlinLogging
 import tk.vhhg.choredebt.model.Person
 import tk.vhhg.choredebt.model.PersonId
 import tk.vhhg.choredebt.service.GetGroupService
@@ -52,6 +55,7 @@ class CommandHandler(
     private val renameChoreService: RenameChoreService? = null,
     private val linkTelegramIdentityService: LinkTelegramIdentityService? = null,
 ) {
+    private val log = KotlinLogging.logger {}
     /**
      * Handle one command and return a reply to send, if any.
      *
@@ -73,10 +77,22 @@ class CommandHandler(
      * @return reply to send to `command.chatId`.
      */
     fun handleCommand(command: Command): SendMessage? {
+        try {
+            return handleCommandBody(command)
+        } finally {
+            LogContext.clear()
+        }
+    }
+
+    private fun handleCommandBody(command: Command): SendMessage? {
+        log.debug(AppMarkers.TELEGRAM) { "tg command ${command::class.simpleName}" }
         if (command is StartCommand) {
             val linked = command.linkCode?.let { code ->
                 val uid = command.telegramUserId ?: return@let false
                 linkTelegramIdentityService?.invoke(code, uid, command.username) != null
+            }
+            if (linked == false) {
+                log.warn(AppMarkers.TELEGRAM) { "telegram bind failed userId=${command.telegramUserId}" }
             }
             val text = buildString {
                 if (linked == true) appendLine("Telegram привязан.")
@@ -96,10 +112,14 @@ class CommandHandler(
         }
 
         val personId = personIdResolver.resolve(command)
-            ?: return SendMessage(
+        if (personId == null) {
+            log.warn(AppMarkers.TELEGRAM) { "unknown telegram userId=${command.telegramUserId}" }
+            return SendMessage(
                 command.chatId.toString(),
                 "Привяжите Telegram в профиле: /start КОД",
             )
+        }
+        LogContext.setPerson(personId)
         val chatId = command.chatId
 
         return when (command) {

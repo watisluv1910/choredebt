@@ -6,8 +6,10 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.server.ResponseStatusException
+import tk.vhhg.choredebt.log.AppMarkers
 import tk.vhhg.choredebt.model.AuthResult
 import tk.vhhg.choredebt.port.AuthRepository
+import io.github.oshai.kotlinlogging.KotlinLogging
 
 /**
  * Expose the JSON authentication API under `/auth`.
@@ -25,6 +27,9 @@ import tk.vhhg.choredebt.port.AuthRepository
 class AuthController(
     private val authRepo: AuthRepository
 ) {
+
+    private val log = KotlinLogging.logger {}
+
     /**
      * Authenticate with username and password.
      *
@@ -39,16 +44,19 @@ class AuthController(
     fun login(@RequestBody request: LoginRequest): AuthResponse {
         val result = authRepo.login(request.username, request.password)
         (result as? AuthResult.Success)?.tokens?.let {
+            log.info(AppMarkers.AUTH) { "rest login ok" }
             return AuthResponse(
                 it.first,
                 it.second
             )
         }
+        log.warn(AppMarkers.AUTH) { "rest login failed ${result::class.simpleName}" }
         throw ResponseStatusException(
             HttpStatus.UNAUTHORIZED,
             "Invalid username or password"
         )
     }
+
     /**
      * Create an account.
      *
@@ -64,11 +72,13 @@ class AuthController(
     fun register(@RequestBody request: RegisterRequest): AuthResponse {
         val result = authRepo.register(request.username, request.password, request.groupPassword)
         (result as? AuthResult.Success)?.tokens?.let {
+            log.info(AppMarkers.AUTH) { "rest register ok" }
             return AuthResponse(
                 it.first,
                 it.second
             )
         }
+        log.warn(AppMarkers.AUTH) { "rest register failed ${result::class.simpleName}" }
         if (result == AuthResult.InvalidUsername) {
             throw ResponseStatusException(
                 HttpStatus.BAD_REQUEST,
@@ -99,8 +109,10 @@ class AuthController(
             request.groupPassword,
         )
         (result as? AuthResult.Success)?.tokens?.let {
+            log.info(AppMarkers.AUTH) { "rest restore ok" }
             return AuthResponse(it.first, it.second)
         }
+        log.warn(AppMarkers.AUTH) { "rest restore failed ${result::class.simpleName}" }
         throw ResponseStatusException(
             HttpStatus.UNAUTHORIZED,
             "Restore failed",
@@ -120,7 +132,11 @@ class AuthController(
     @PostMapping("/refresh")
     fun refresh(@RequestBody request: RefreshRequest): AuthResponse {
         val tokens: Pair<String, String>? = authRepo.refresh(request.refreshToken)
-        tokens?.let { return AuthResponse(tokens.first, tokens.second) }
+        tokens?.let {
+            log.info(AppMarkers.AUTH) { "rest refresh ok" }
+            return AuthResponse(tokens.first, tokens.second)
+        }
+        log.warn(AppMarkers.AUTH) { "rest refresh failed" }
         throw ResponseStatusException(
             HttpStatus.BAD_REQUEST,
             "Invalid refresh token"

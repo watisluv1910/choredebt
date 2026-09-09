@@ -1,11 +1,14 @@
 package tk.vhhg.choredebt.web
 
+import io.github.oshai.kotlinlogging.KotlinLogging
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Component
 import org.springframework.web.servlet.HandlerInterceptor
 import org.springframework.web.servlet.ModelAndView
+import tk.vhhg.choredebt.log.AppMarkers
+import tk.vhhg.choredebt.log.LogContext
 
 /**
  * Session and CSRF gate for the browser adapter.
@@ -28,6 +31,9 @@ import org.springframework.web.servlet.ModelAndView
 class WebAuthInterceptor(
     private val auth: WebAuthSupport,
 ) : HandlerInterceptor {
+
+    private val log = KotlinLogging.logger {}
+
     /**
      * Validate CSRF, attach [WebUser] when a session exists, and require
      * a session on non-public paths.
@@ -39,20 +45,33 @@ class WebAuthInterceptor(
      * @return `false` when the request is rejected or redirected.
      */
     override fun preHandle(request: HttpServletRequest, response: HttpServletResponse, handler: Any): Boolean {
+        val path = request.requestURI
         if (!auth.validCsrf(request)) {
+            log.warn(AppMarkers.AUTH) { "csrf rejected ${request.method} $path" }
             response.sendError(HttpStatus.FORBIDDEN.value(), "CSRF")
             return false
         }
+
         val user = auth.readUser(request, response)
-        if (user != null) request.setAttribute(WebAuthSupport.USER_ATTR, user)
+        if (user != null) {
+            request.setAttribute(WebAuthSupport.USER_ATTR, user)
+            LogContext.setPerson(user.personId)
+        }
+
         auth.csrfToken(request, response)
-        val path = request.requestURI
         val public = path == "/" || path == "/login" || path == "/register" || path == "/restore"
-        if (public) return true
+        if (public) {
+            log.debug(markerFor(path)) { "web ${request.method} $path" }
+            return true
+        }
+
         if (user == null) {
+            log.debug(AppMarkers.AUTH) { "web unauthenticated ${request.method} $path" }
             response.sendRedirect("/")
             return false
         }
+
+        log.debug(markerFor(path)) { "web ${request.method} $path" }
         return true
     }
 
@@ -74,5 +93,27 @@ class WebAuthInterceptor(
         modelAndView?.addObject("currentUser", user)
         modelAndView?.addObject("csrfToken", auth.csrfToken(request, response))
         modelAndView?.addObject("nav", request.requestURI)
+    }
+
+    /**
+     * Drop request-scoped MDC keys after the handler finishes.
+     */
+    override fun afterCompletion(
+        request: HttpServletRequest,
+        response: HttpServletResponse,
+        handler: Any,
+        ex: Exception?,
+    ) {
+        LogContext.clear()
+    }
+
+    private fun markerFor(path: String) = when {
+        path.startsWith("/app/events") -> AppMarkers.LIVE
+        path.startsWith("/app/history") -> AppMarkers.HISTORY
+        path.startsWith("/app/chores/settings") -> AppMarkers.SETTINGS
+        path.startsWith("/app/chores") || path.startsWith("/app/leaderboard") -> AppMarkers.CHORE
+        path.startsWith("/app/profile") -> AppMarkers.SETTINGS
+        path.startsWith("/app/debts") -> AppMarkers.DEBT
+        else -> AppMarkers.AUTH
     }
 }

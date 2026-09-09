@@ -2,8 +2,10 @@ package tk.vhhg.choredebt.web
 
 import org.springframework.stereotype.Component
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
+import tk.vhhg.choredebt.log.AppMarkers
 import tk.vhhg.choredebt.model.GroupId
 import tk.vhhg.choredebt.model.PersonId
+import io.github.oshai.kotlinlogging.KotlinLogging
 import tk.vhhg.choredebt.port.GroupChoresChangedPort
 import tk.vhhg.choredebt.port.GroupDebtsChangedPort
 import tk.vhhg.choredebt.service.GetGroupService
@@ -21,6 +23,9 @@ import java.util.concurrent.CopyOnWriteArrayList
  */
 @Component
 class WebSseHub {
+
+    private val log = KotlinLogging.logger {}
+
     private val emitters = ConcurrentHashMap<PersonId, CopyOnWriteArrayList<SseEmitter>>()
 
     /**
@@ -31,6 +36,7 @@ class WebSseHub {
      */
     fun register(personId: PersonId, emitter: SseEmitter) {
         emitters.getOrPut(personId) { CopyOnWriteArrayList() }.add(emitter)
+        log.debug(AppMarkers.LIVE) { "sse subscribe person=${personId.value}" }
         emitter.onCompletion { unregister(personId, emitter) }
         emitter.onTimeout { unregister(personId, emitter) }
         emitter.onError { unregister(personId, emitter) }
@@ -75,6 +81,7 @@ class WebLiveUpdateListener(
     private val getGroupService: GetGroupService,
     private val hub: WebSseHub,
 ) : GroupDebtsChangedPort, GroupChoresChangedPort {
+
     /**
      * Notify every member of `groupId` with a `debts` SSE event.
      *

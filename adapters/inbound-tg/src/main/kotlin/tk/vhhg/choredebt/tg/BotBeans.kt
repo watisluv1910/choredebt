@@ -9,6 +9,8 @@ import org.telegram.telegrambots.updatesreceivers.DefaultBotSession
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
+import io.github.oshai.kotlinlogging.KotlinLogging
+import tk.vhhg.choredebt.log.AppMarkers
 
 /**
  * Telegram long-polling beans, created only when `bot.token` is set.
@@ -21,11 +23,14 @@ import kotlin.concurrent.thread
 @Configuration
 @ConditionalOnProperty(prefix = "bot", name = ["token"], matchIfMissing = false)
 class BotBeans {
+
+    private val log = KotlinLogging.logger {}
+
     /**
      * Construct [TelegramBot], register it with Telegram in a background
      * thread, and return the bot bean.
      *
-     * Registration failures are printed to stderr and do not prevent context
+     * Registration failures are logged and do not prevent context
      * startup. Update handling runs on `tgExecutor`.
      *
      * @param botConfig token, username, and optional HTTP proxy.
@@ -52,7 +57,11 @@ class BotBeans {
         )
         thread {
             runCatching { botsApi.registerBot(bot) }
-                .onFailure { it.printStackTrace() }
+                .onFailure { error ->
+                    log.error(AppMarkers.TELEGRAM, error) {
+                        "telegram bot register failed"
+                    }
+                }
         }
         return bot
     }

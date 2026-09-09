@@ -9,6 +9,8 @@ import tk.vhhg.choredebt.service.debt.EachOweService
 import tk.vhhg.choredebt.service.debt.GetBalanceService
 import tk.vhhg.choredebt.service.debt.GetHistoryService
 import tk.vhhg.choredebt.service.debt.SplitDebtService
+import io.github.oshai.kotlinlogging.KotlinLogging
+import tk.vhhg.choredebt.log.AppMarkers
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -16,6 +18,9 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class CommandHandlingTests {
+
+    private val log = KotlinLogging.logger {}
+
     private val groups = mutableMapOf<PersonId, GroupId>()
     private val personRepo = MockPersonRepository(groups)
     private val repo = MockDebtRepository(groups, personRepo)
@@ -57,14 +62,14 @@ class CommandHandlingTests {
         3 group 1
 
         var sm = commandHandler.handleCommand(SplitCommand("1", 1, listOf("2"), 5000, "test"))
-        println(sm?.text)
+        log.debug(AppMarkers.TELEGRAM) { sm?.text }
         assertEquals(
             """Разделено `50,00` между 1 участниками \(по `50,00` каждый\):
 Person PersonId(value=2) должен to Person PersonId(value=1) `50,00` \(test\)""",
             sm?.text
         )
         sm = commandHandler.handleCommand(CancelCommand("1", 1))
-        println(sm?.text)
+        log.debug(AppMarkers.TELEGRAM) { sm?.text }
         assertEquals(
             """Отменена последняя операция:
 
@@ -90,7 +95,7 @@ Person PersonId(value=2) должен to Person PersonId(value=1) `50,00` \(test
         )
 
         sm = commandHandler.handleCommand(SplitCommand("1", 1, listOf("2"), -5000, "test"))
-        println(sm?.text)
+        log.debug(AppMarkers.TELEGRAM) { sm?.text }
         assertEquals(
             """Разделено `50,00` между 1 участниками \(по `50,00` каждый\):
 Person PersonId(value=2) вернул to Person PersonId(value=1) `50,00` \(test\)""",
@@ -112,7 +117,7 @@ Person PersonId(value=1) должна to Person PersonId(value=2) `60,00` \(test
         )
 
         sm = commandHandler.handleCommand(SplitCommand("2", 1, listOf("1"), -5000, "test"))
-        println(sm?.text)
+        log.debug(AppMarkers.TELEGRAM) { sm?.text }
         assertEquals(
             """Разделено `50,00` между 1 участниками \(по `50,00` каждый\):
 Person PersonId(value=1) вернула to Person PersonId(value=2) `50,00` \(test\)""",
@@ -143,7 +148,7 @@ Person PersonId(value=2) вернул to Person PersonId(value=1) `50,00`""", sm
         3 group 1
 
         val sm = commandHandler.handleCommand(SplitCommand("1", 1, listOf("2", "3", "1"), 5000, ""))
-        println(sm?.text)
+        log.debug(AppMarkers.TELEGRAM) { sm?.text }
         assertEquals("""Разделено `50,00` между 3 участниками \(по `16,67` каждый\):
 Person PersonId(value=2) должен to Person PersonId(value=1) `16,67`
 Person PersonId(value=3) должна to Person PersonId(value=1) `16,67`""", sm?.text)
@@ -156,7 +161,7 @@ Person PersonId(value=3) должна to Person PersonId(value=1) `16,67`""", sm
         3 group 1
 
         val sm = commandHandler.handleCommand(EachCommand("1", 1, listOf("2", "3", "1"), 10000, ""))
-        println(sm?.text)
+        log.debug(AppMarkers.TELEGRAM) { sm?.text }
         assertEquals("""Разделено `300,00` между 3 пользователями \(по `100,00` каждый\):
 Person PersonId(value=2) должен to Person PersonId(value=1) `100,00`
 Person PersonId(value=3) должна to Person PersonId(value=1) `100,00`""", sm?.text)
@@ -169,7 +174,7 @@ Person PersonId(value=3) должна to Person PersonId(value=1) `100,00`""", s
         3 group 1
 
         val sm = commandHandler.handleCommand(SplitCommand("1", 1, listOf("2"), 5000, ""))
-        println(sm?.text)
+        log.debug(AppMarkers.TELEGRAM) { sm?.text }
         assertEquals("""Разделено `50,00` между 1 участниками \(по `50,00` каждый\):
 Person PersonId(value=2) должен to Person PersonId(value=1) `50,00`""", sm?.text)
     }
@@ -205,7 +210,7 @@ Person PersonId(value=3) должна to Person PersonId(value=1) `30,00`""", sm
         3 group 1
 
         val sm = commandHandler.handleCommand(SplitCommand("1", 1, listOf("1"), 5000, ""))
-        println(sm?.text)
+        log.debug(AppMarkers.TELEGRAM) { sm?.text }
         assertEquals("""Нет операций""", sm?.text)
     }
 

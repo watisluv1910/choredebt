@@ -3,7 +3,9 @@ package tk.vhhg.choredebt.div.sse
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
+import tk.vhhg.choredebt.log.AppMarkers
 import tk.vhhg.choredebt.model.PersonId
+import io.github.oshai.kotlinlogging.KotlinLogging
 import java.io.IOException
 import java.time.ZoneOffset
 import java.util.concurrent.ConcurrentHashMap
@@ -23,6 +25,9 @@ import java.util.concurrent.CopyOnWriteArrayList
  */
 @Component
 class SseHub {
+
+    private val log = KotlinLogging.logger {}
+
     private val emitters = ConcurrentHashMap<PersonId, CopyOnWriteArrayList<RegisteredEmitter>>()
 
     /**
@@ -39,6 +44,7 @@ class SseHub {
     ) {
         val registered = RegisteredEmitter(emitter, zone)
         emitters.getOrPut(personId) { CopyOnWriteArrayList() }.add(registered)
+        log.debug(AppMarkers.LIVE) { "sse subscribe person=${personId.value} connections=${size(personId)}" }
         emitter.onCompletion { unregister(personId, emitter) }
         emitter.onTimeout { unregister(personId, emitter) }
         emitter.onError { unregister(personId, emitter) }

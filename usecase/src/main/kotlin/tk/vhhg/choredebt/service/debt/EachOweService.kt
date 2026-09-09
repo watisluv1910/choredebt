@@ -1,7 +1,11 @@
 package tk.vhhg.choredebt.service.debt
 
+import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import tk.vhhg.choredebt.log.AppMarkers
+import tk.vhhg.choredebt.log.LogContext
+import tk.vhhg.choredebt.log.forLog
 import tk.vhhg.choredebt.model.*
 import tk.vhhg.choredebt.port.DebtRepository
 import tk.vhhg.choredebt.port.GroupDebtsChangedPort
@@ -26,6 +30,8 @@ class EachOweService(
     private val personRepository: PersonRepository,
     private val liveUpdates: GroupDebtsChangedPort = NoOpGroupDebtsChangedPort,
 ) {
+
+    private val log = KotlinLogging.logger {}
 
     /**
      * Record directed obligations from `personId` to each id in `obligors`.
@@ -52,8 +58,18 @@ class EachOweService(
         amount: Long,
         reason: String
     ): Transaction? {
-        if (amount == 0L) return Transaction(obligors.size, 0, 0, listOf())
-        val groupId = personRepository[personId]?.groupId ?: return null
+        log.debug(AppMarkers.DEBT) {
+            "each-owe person=${personId.value} obligors=${obligors.size} amount=$amount reason=${reason.forLog()}"
+        }
+        if (amount == 0L) {
+            log.debug(AppMarkers.DEBT) { "each-owe skipped zero amount person=${personId.value}" }
+            return Transaction(obligors.size, 0, 0, listOf())
+        }
+        val groupId = personRepository[personId]?.groupId ?: run {
+            log.warn(AppMarkers.DEBT) { "each-owe no group person=${personId.value}" }
+            return null
+        }
+        LogContext.setGroup(groupId)
         val balances = collectBalances(personId, groupId)
         val result = mutableListOf<DebtOperation>()
         val txId = debtRepository.getNextTransactionId(groupId)
@@ -116,6 +132,9 @@ class EachOweService(
         if (result.isNotEmpty()) {
             notifyGroupDebtsChanged(liveUpdates, groupId)
         }
+        log.info(AppMarkers.DEBT) {
+            "each-owe stored person=${personId.value} tx=$txId ops=${result.size} amount=$amount"
+        }
         return Transaction(obligors.size, amount*obligors.size, amount, result)
     }
 
@@ -138,6 +157,7 @@ class EachOweService(
             .fold(0L) { acc, balance -> acc + balance.amount }
 
     private fun rollback(txId: Long, groupId: GroupId): Transaction? {
+        log.warn(AppMarkers.DEBT) { "each-owe rolled back tx=$txId group=${groupId.value}" }
         debtRepository.removeTransaction(txId, groupId)
         return null
     }

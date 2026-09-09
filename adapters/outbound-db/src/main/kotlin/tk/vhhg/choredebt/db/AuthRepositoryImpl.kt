@@ -18,6 +18,8 @@ import tk.vhhg.choredebt.service.RotateGroupCodeService
 import java.security.MessageDigest
 import java.time.Instant
 import java.util.Base64
+import io.github.oshai.kotlinlogging.KotlinLogging
+import tk.vhhg.choredebt.log.AppMarkers
 
 /**
  * JPA implementation of [AuthRepository].
@@ -37,6 +39,8 @@ class AuthRepositoryImpl(
     private val authProperties: AuthProperties,
     private val entityManager: EntityManager,
 ) : AuthRepository {
+
+    private val log = KotlinLogging.logger {}
 
     private val bcrypt: Argon2PasswordEncoder get() = Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8()
 
@@ -272,11 +276,15 @@ class AuthRepositoryImpl(
             val personId = decodedJWT.getClaim("personId").asInt()
 
             if (username == null || personId == null) {
+                log.warn(AppMarkers.AUTH) { "jwt missing claims" }
                 return null
             }
 
-            Pair(username, PersonId(personId))
+            val id = PersonId(personId)
+            log.debug(AppMarkers.AUTH) { "jwt verified person=${id.value}" }
+            Pair(username, id)
         } catch (_: Exception) {
+            log.warn(AppMarkers.AUTH) { "jwt verify failed" }
             null
         }
     }

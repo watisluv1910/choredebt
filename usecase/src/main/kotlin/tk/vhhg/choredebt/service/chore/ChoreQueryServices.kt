@@ -1,7 +1,10 @@
 package tk.vhhg.choredebt.service.chore
 
+import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import tk.vhhg.choredebt.log.AppMarkers
+import tk.vhhg.choredebt.log.LogContext
 import tk.vhhg.choredebt.model.Chore
 import tk.vhhg.choredebt.model.ChoreId
 import tk.vhhg.choredebt.model.ChoreLeaderboardEntry
@@ -26,6 +29,9 @@ class GetChoreCatalogService(
     private val choreRepository: ChoreRepository,
     private val personRepository: PersonRepository,
 ) {
+
+    private val log = KotlinLogging.logger {}
+
     /**
      * List chores for the actor's group.
      *
@@ -37,7 +43,12 @@ class GetChoreCatalogService(
     @Transactional
     operator fun invoke(actor: PersonId, includeArchived: Boolean = false): List<Chore> {
         val groupId = personRepository[actor]?.groupId ?: return emptyList()
-        return choreRepository.listByGroup(groupId, includeArchived)
+        LogContext.setGroup(groupId)
+        val chores = choreRepository.listByGroup(groupId, includeArchived)
+        log.debug(AppMarkers.CHORE) {
+            "catalog actor=${actor.value} includeArchived=$includeArchived count=${chores.size}"
+        }
+        return chores
     }
 }
 
@@ -51,6 +62,9 @@ class GetOpenChoresService(
     private val personRepository: PersonRepository,
     private val clock: Clock,
 ) {
+
+    private val log = KotlinLogging.logger {}
+
     /**
      * Build [OpenChoreItem]s for every open event whose chore is not archived.
      *
@@ -63,8 +77,9 @@ class GetOpenChoresService(
     @Transactional
     operator fun invoke(actor: PersonId): List<OpenChoreItem> {
         val groupId = personRepository[actor]?.groupId ?: return emptyList()
+        LogContext.setGroup(groupId)
         val now = clock.instant()
-        return eventRepository.listOpen(groupId).mapNotNull { event ->
+        val items = eventRepository.listOpen(groupId).mapNotNull { event ->
             val chore = choreRepository.find(event.choreId) ?: return@mapNotNull null
             if (chore.archived) return@mapNotNull null
             val person = personRepository[event.assignedPersonId] ?: return@mapNotNull null
@@ -75,6 +90,8 @@ class GetOpenChoresService(
                 urgency = ChoreRules.urgency(event.assignedAt, now, chore.overdueAfterDays),
             )
         }
+        log.debug(AppMarkers.CHORE) { "open chores actor=${actor.value} count=${items.size}" }
+        return items
     }
 }
 
@@ -86,6 +103,9 @@ class GetChoreLeaderboardService(
     private val eventRepository: ChoreEventRepository,
     private val personRepository: PersonRepository,
 ) {
+
+    private val log = KotlinLogging.logger {}
+
     /**
      * List [ChoreLeaderboardEntry] rows for the actor's group.
      *
@@ -96,7 +116,10 @@ class GetChoreLeaderboardService(
     @Transactional
     operator fun invoke(actor: PersonId): List<ChoreLeaderboardEntry> {
         val groupId = personRepository[actor]?.groupId ?: return emptyList()
-        return eventRepository.leaderboard(groupId)
+        LogContext.setGroup(groupId)
+        val entries = eventRepository.leaderboard(groupId)
+        log.debug(AppMarkers.CHORE) { "leaderboard actor=${actor.value} rows=${entries.size}" }
+        return entries
     }
 }
 
@@ -107,6 +130,9 @@ class GetChoreLeaderboardService(
 class GetPersonChoreStatusesService(
     private val personRepository: PersonRepository,
 ) {
+
+    private val log = KotlinLogging.logger {}
+
     /**
      * Build a [PersonChoreStatus] for every member of the actor's group.
      *
@@ -120,9 +146,12 @@ class GetPersonChoreStatusesService(
     @Transactional
     operator fun invoke(actor: PersonId): List<PersonChoreStatus> {
         val groupId = personRepository[actor]?.groupId ?: return emptyList()
-        return personRepository.getPeopleInGroup(groupId).map { person ->
+        LogContext.setGroup(groupId)
+        val statuses = personRepository.getPeopleInGroup(groupId).map { person ->
             PersonChoreStatus(person, person.choresActive)
         }
+        log.debug(AppMarkers.SETTINGS) { "chore statuses actor=${actor.value} count=${statuses.size}" }
+        return statuses
     }
 }
 
@@ -135,6 +164,9 @@ class SetChoreResponsibilitiesService(
     private val personRepository: PersonRepository,
     private val liveUpdates: GroupChoresChangedPort = NoOpGroupChoresChangedPort,
 ) {
+
+    private val log = KotlinLogging.logger {}
+
     /**
      * Replace responsibility rows for `choreId` with `members`.
      *
@@ -153,6 +185,7 @@ class SetChoreResponsibilitiesService(
         val groupId = personRepository[actor]?.groupId ?: return false
         val chore = choreRepository.find(choreId) ?: return false
         if (chore.groupId != groupId) return false
+        LogContext.setGroup(groupId)
         val existing = choreRepository.listResponsibilities(choreId).associateBy { it.personId }
         val people = personRepository.getPeopleInGroup(groupId).associateBy { it.id }
         val rows = members.mapNotNull { (personId, active) ->
@@ -169,6 +202,9 @@ class SetChoreResponsibilitiesService(
 
         choreRepository.replaceResponsibilities(choreId, rows)
         notifyGroupChoresChanged(liveUpdates, groupId)
+        log.info(AppMarkers.CHORE) {
+            "responsibilities replaced actor=${actor.value} chore=${choreId.value} rows=${rows.size}"
+        }
         return true
     }
 }
@@ -182,6 +218,9 @@ class SetPersonActiveForChoresService(
     private val personRepository: PersonRepository,
     private val liveUpdates: GroupChoresChangedPort = NoOpGroupChoresChangedPort,
 ) {
+
+    private val log = KotlinLogging.logger {}
+
     /**
      * Set whether `actor` is active for all of their chore responsibilities in the group.
      *
@@ -195,10 +234,12 @@ class SetPersonActiveForChoresService(
     @Transactional
     operator fun invoke(actor: PersonId, active: Boolean): Boolean {
         val groupId = personRepository[actor]?.groupId ?: return false
+        LogContext.setGroup(groupId)
         if (!personRepository.setChoresActive(actor, active)) return false
 
         choreRepository.setPersonActive(groupId, actor, active)
         notifyGroupChoresChanged(liveUpdates, groupId)
+        log.info(AppMarkers.SETTINGS) { "chores-active actor=${actor.value} active=$active" }
         return true
     }
 
@@ -207,7 +248,12 @@ class SetPersonActiveForChoresService(
      * Cross-person changes are rejected.
      */
     operator fun invoke(actor: PersonId, target: PersonId, active: Boolean): Boolean {
-        if (actor != target) return false
+        if (actor != target) {
+            log.warn(AppMarkers.SETTINGS) {
+                "chores-active rejected cross-person actor=${actor.value} target=${target.value}"
+            }
+            return false
+        }
         return invoke(actor, active)
     }
 }

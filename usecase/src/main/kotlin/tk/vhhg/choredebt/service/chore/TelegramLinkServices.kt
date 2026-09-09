@@ -1,7 +1,10 @@
 package tk.vhhg.choredebt.service.chore
 
+import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import tk.vhhg.choredebt.log.AppMarkers
+import tk.vhhg.choredebt.log.LogContext
 import tk.vhhg.choredebt.model.PersonId
 import tk.vhhg.choredebt.port.TelegramIdentityRepository
 import java.time.Clock
@@ -15,6 +18,9 @@ class IssueTelegramLinkCodeService(
     private val telegramIdentityRepository: TelegramIdentityRepository,
     private val clock: Clock,
 ) {
+
+    private val log = KotlinLogging.logger {}
+
     /**
      * Issue a new link code for `personId`, replacing any previous code.
      *
@@ -24,7 +30,10 @@ class IssueTelegramLinkCodeService(
      */
     @Transactional
     operator fun invoke(personId: PersonId): String {
-        return telegramIdentityRepository.issueLinkCode(personId, clock.instant())
+        LogContext.setPerson(personId)
+        val code = telegramIdentityRepository.issueLinkCode(personId, clock.instant())
+        log.info(AppMarkers.TELEGRAM) { "telegram link code issued person=${personId.value}" }
+        return code
     }
 
     /**
@@ -35,9 +44,17 @@ class IssueTelegramLinkCodeService(
      * @return an existing unexpired code, or a newly issued one.
      */
     @Transactional
-    fun current(personId: PersonId): String? =
-        telegramIdentityRepository.peekLinkCode(personId, clock.instant())
-            ?: telegramIdentityRepository.issueLinkCode(personId, clock.instant())
+    fun current(personId: PersonId): String? {
+        LogContext.setPerson(personId)
+        val existing = telegramIdentityRepository.peekLinkCode(personId, clock.instant())
+        if (existing != null) {
+            log.debug(AppMarkers.TELEGRAM) { "telegram link code peeked person=${personId.value}" }
+            return existing
+        }
+        val issued = telegramIdentityRepository.issueLinkCode(personId, clock.instant())
+        log.info(AppMarkers.TELEGRAM) { "telegram link code issued person=${personId.value}" }
+        return issued
+    }
 }
 
 /**
@@ -48,6 +65,9 @@ class LinkTelegramIdentityService(
     private val telegramIdentityRepository: TelegramIdentityRepository,
     private val clock: Clock,
 ) {
+
+    private val log = KotlinLogging.logger {}
+
     /**
      * Consume `code` and link the Telegram user to that person.
      *
@@ -65,8 +85,15 @@ class LinkTelegramIdentityService(
         telegramUsername: String?,
         now: Instant = clock.instant(),
     ): PersonId? {
-        val personId = telegramIdentityRepository.consumeLinkCode(code, now) ?: return null
+        val personId = telegramIdentityRepository.consumeLinkCode(code, now) ?: run {
+            log.warn(AppMarkers.TELEGRAM) { "telegram link code rejected telegramUser=$telegramUserId" }
+            return null
+        }
         telegramIdentityRepository.link(personId, telegramUserId, telegramUsername)
+        LogContext.setPerson(personId)
+        log.info(AppMarkers.TELEGRAM) {
+            "telegram identity linked person=${personId.value} telegramUser=$telegramUserId"
+        }
         return personId
     }
 }
@@ -78,6 +105,9 @@ class LinkTelegramIdentityService(
 class ResolveTelegramPersonService(
     private val telegramIdentityRepository: TelegramIdentityRepository,
 ) {
+
+    private val log = KotlinLogging.logger {}
+
     /**
      * Resolve a person by Telegram user id, falling back to username.
      *
@@ -91,10 +121,15 @@ class ResolveTelegramPersonService(
      */
     operator fun invoke(telegramUserId: Long?, telegramUsername: String?): PersonId? {
         if (telegramUserId != null) {
-            telegramIdentityRepository.findByTelegramUserId(telegramUserId)?.let { return it }
+            telegramIdentityRepository.findByTelegramUserId(telegramUserId)?.let {
+                log.debug(AppMarkers.TELEGRAM) { "resolved telegram user=$telegramUserId person=${it.value}" }
+                return it
+            }
         }
 
         val username = telegramUsername?.removePrefix("@")?.takeIf { it.isNotBlank() } ?: return null
-        return telegramIdentityRepository.findByTelegramUsername(username)
+        val personId = telegramIdentityRepository.findByTelegramUsername(username)
+        log.debug(AppMarkers.TELEGRAM) { "resolved telegram username person=${personId?.value}" }
+        return personId
     }
 }

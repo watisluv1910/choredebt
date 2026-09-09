@@ -1,7 +1,10 @@
 package tk.vhhg.choredebt.service.debt
 
+import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import tk.vhhg.choredebt.log.AppMarkers
+import tk.vhhg.choredebt.log.LogContext
 import tk.vhhg.choredebt.model.DebtOperation
 import tk.vhhg.choredebt.model.PersonId
 import tk.vhhg.choredebt.port.DebtRepository
@@ -19,7 +22,11 @@ class GetHistoryService(
     private val personRepository: PersonRepository,
     private val historyLength: Long = DEFAULT_HISTORY_LENGTH,
 ) {
+
+    private val log = KotlinLogging.logger {}
+
     companion object {
+
         /**
          * Default look-back window in days when `days` is omitted.
          */
@@ -40,8 +47,13 @@ class GetHistoryService(
     @Transactional
     operator fun invoke(personId: PersonId, days: Long?): List<DebtOperation> {
         val groupId = personRepository[personId]?.groupId ?: return emptyList()
+        LogContext.setGroup(groupId)
         val afterDate =
             Instant.now().minus(days ?: historyLength, ChronoUnit.DAYS)
-        return debtRepository.getHistoryAtAndAfter(afterDate, groupId)
+        val ops = debtRepository.getHistoryAtAndAfter(afterDate, groupId)
+        log.debug(AppMarkers.HISTORY) {
+            "history-flat person=${personId.value} days=${days ?: historyLength} ops=${ops.size}"
+        }
+        return ops
     }
 }

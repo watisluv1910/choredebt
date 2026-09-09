@@ -10,10 +10,13 @@ import org.springframework.web.server.ResponseStatusException
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
 import tk.vhhg.choredebt.div.page.NewRegisterPage
 import tk.vhhg.choredebt.div.sse.SseHub
+import tk.vhhg.choredebt.log.AppMarkers
+import tk.vhhg.choredebt.log.LogContext
 import tk.vhhg.choredebt.model.PersonId
 import tk.vhhg.choredebt.port.AuthRepository
 import tk.vhhg.choredebt.model.AuthResult
 import tools.jackson.databind.json.JsonMapper
+import io.github.oshai.kotlinlogging.KotlinLogging
 
 /**
  * Serve DivKit auth card, token patch, and SSE bootstrap for the native client.
@@ -34,6 +37,7 @@ class DivController(
     private val sseHub: SseHub,
     private val cardsFactory: DebtsCardFactory,
 ) {
+    private val log = KotlinLogging.logger {}
 
     /**
      * Serve the unauthenticated auth flow card.
@@ -48,7 +52,9 @@ class DivController(
     @GetMapping("/div/auth")
     fun authDiv(
         @RequestHeader("X-App-Version") appVersion: String
-    ): String = card { NewRegisterPage() }.json
+    ): String = card { NewRegisterPage() }.json.also {
+        log.debug(AppMarkers.AUTH) { "div GET /div/auth" }
+    }
 
     /**
      * Open an SSE stream and immediately send event `snapshot`.
@@ -71,7 +77,11 @@ class DivController(
         @RequestHeader(value = "X-Timezone", required = false) timezone: String? = null,
     ): ResponseEntity<SseEmitter> {
         val (username, userId) = extractUser(authorization)
-            ?: throw ResponseStatusException(HttpStatus.UNAUTHORIZED, "Tokens expired")
+            ?: run {
+                log.warn(AppMarkers.AUTH) { "div sse unauthorized" }
+                throw ResponseStatusException(HttpStatus.UNAUTHORIZED, "Tokens expired")
+            }
+        log.debug(AppMarkers.LIVE) { "div GET /div/sse" }
         val zone = parseTimezoneHeader(timezone)
         val emitter = SseEmitter(0L)
         sseHub.register(userId, emitter, zone)
@@ -110,11 +120,17 @@ class DivController(
         @RequestBody body: String,
         @RequestHeader("X-App-Version") appVersion: String,
     ): String {
-        println("body $body")
         val cmd = DivCommand(body)
         if (cmd.name != "lr") {
+            log.debug(AppMarkers.LIVE) { "div patch name=${cmd.name}" }
             return divanPatch { patch(changes = listOf()) }.json
         }
+        val kind = when (cmd["lr"]) {
+            "r" -> "register"
+            "s" -> "restore"
+            else -> "login"
+        }
+        log.debug(AppMarkers.AUTH) { "div patch lr=$kind" }
         val username = cmd["username"] ?: throw ResponseStatusException(
             HttpStatus.BAD_REQUEST,
             "null username"
@@ -132,6 +148,11 @@ class DivController(
                 authRepository.restorePassword(username, password, grp)
             }
             else -> authRepository.login(username, password)
+        }
+        if (result is AuthResult.Success) {
+            log.info(AppMarkers.AUTH) { "div auth ok kind=$kind" }
+        } else {
+            log.warn(AppMarkers.AUTH) { "div auth failed kind=$kind result=${result::class.simpleName}" }
         }
         val errorText = when (result) {
             AuthResult.GroupCodeIncorrect -> Res.group_code_incorrect_auth.ru
@@ -169,6 +190,7 @@ class DivController(
         ?.split(" ")
         ?.let { parts -> if (parts[0] == "Bearer") parts.getOrNull(1) else null }
         ?.let { bearer -> authRepository.extractUsernameAndPersonId(bearer) }
+        ?.also { (_, personId) -> LogContext.setPerson(personId) }
 
     private val Any.json get() = JsonMapper.builder().build().writeValueAsString(this)
 

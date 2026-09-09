@@ -12,9 +12,12 @@ import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.server.ResponseStatusException
+import tk.vhhg.choredebt.log.AppMarkers
+import tk.vhhg.choredebt.log.LogContext
 import tk.vhhg.choredebt.model.PersonId
 import tk.vhhg.choredebt.port.AuthRepository
 import tk.vhhg.choredebt.service.GetGroupService
+import io.github.oshai.kotlinlogging.KotlinLogging
 import tk.vhhg.choredebt.service.debt.EachOweService
 import tk.vhhg.choredebt.service.debt.GetHistoryPageService
 import tk.vhhg.choredebt.service.debt.SplitDebtService
@@ -43,6 +46,8 @@ class DebtsDivController(
     private val cardsFactory: DebtsCardFactory,
 ) {
 
+    private val log = KotlinLogging.logger {}
+
     /**
      * Return one page of history cards.
      *
@@ -70,6 +75,7 @@ class DebtsDivController(
         @RequestParam(required = false, defaultValue = "false") reverse: Boolean,
     ): HistoryPageDTO {
         val userId = requireUser(authorization)
+        log.debug(AppMarkers.HISTORY) { "div GET /div/history cursor=$cursor" }
         val zone = parseTimezoneHeader(timezone)
         val clampedLimit = (limit ?: 20L).coerceIn(1L, 100L).toInt()
         val page = getHistoryPageService(userId, cursor, clampedLimit)
@@ -113,8 +119,12 @@ class DebtsDivController(
         @RequestHeader("X-App-Version") appVersion: String,
     ): String {
         val cmd = DivCommand(body)
-        if (cmd.name == "logout") return logoutCommandPatch()
+        if (cmd.name == "logout") {
+            log.debug(AppMarkers.AUTH) { "div command logout" }
+            return logoutCommandPatch()
+        }
         val userId = requireUser(authorization)
+        log.debug(AppMarkers.DEBT) { "div command name=${cmd.name}" }
         when (cmd.name) {
             "split" -> handleSplit(userId, cmd)
             "each" -> handleEach(userId, cmd)
@@ -125,13 +135,19 @@ class DebtsDivController(
     private fun handleSplit(userId: PersonId, cmd: DivCommand) {
         val (obligors, money, reason) = parseDebtCommand(userId, cmd)
         splitDebtService(userId, obligors, money, reason)
-            ?: throw ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "split failed")
+            ?: run {
+                log.error(AppMarkers.DEBT) { "div split failed" }
+                throw ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "split failed")
+            }
     }
 
     private fun handleEach(userId: PersonId, cmd: DivCommand) {
         val (obligors, money, reason) = parseDebtCommand(userId, cmd)
         eachOweService(userId, obligors, money, reason)
-            ?: throw ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "each failed")
+            ?: run {
+                log.error(AppMarkers.DEBT) { "div each failed" }
+                throw ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "each failed")
+            }
     }
 
     private fun parseDebtCommand(
@@ -148,7 +164,10 @@ class DebtsDivController(
 
         val money = cmd["amount"]
             ?.let(::parseAmount)
-            ?: throw ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid amount")
+            ?: run {
+                log.warn(AppMarkers.DEBT) { "div command invalid amount" }
+                throw ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid amount")
+            }
         val reason = cmd["reason"] ?: ""
 
         return Triple(obligors, money, reason)
@@ -173,14 +192,20 @@ class DebtsDivController(
         }
     }
 
-    private fun requireUser(authorization: String?): PersonId =
-        (extractUser(authorization)
-            ?: throw ResponseStatusException(HttpStatus.UNAUTHORIZED, "Tokens expired")).second
+    private fun requireUser(authorization: String?): PersonId {
+        val extracted = extractUser(authorization)
+        if (extracted == null) {
+            log.warn(AppMarkers.AUTH) { "div unauthorized" }
+            throw ResponseStatusException(HttpStatus.UNAUTHORIZED, "Tokens expired")
+        }
+        return extracted.second
+    }
 
     private fun extractUser(authHeader: String?): Pair<String, PersonId>? = authHeader
         ?.split(" ")
         ?.let { parts -> if (parts[0] == "Bearer") parts.getOrNull(1) else null }
         ?.let { bearer -> authRepository.extractUsernameAndPersonId(bearer) }
+        ?.also { (_, personId) -> LogContext.setPerson(personId) }
 }
 
 /**

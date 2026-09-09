@@ -1,7 +1,10 @@
 package tk.vhhg.choredebt.service.chore
 
+import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import tk.vhhg.choredebt.log.AppMarkers
+import tk.vhhg.choredebt.log.LogContext
 import tk.vhhg.choredebt.model.Chore
 import tk.vhhg.choredebt.model.ChoreId
 import tk.vhhg.choredebt.model.ChoreSchedule
@@ -44,6 +47,9 @@ class CreateChoreService(
     private val personRepository: PersonRepository,
     private val liveUpdates: GroupChoresChangedPort = NoOpGroupChoresChangedPort,
 ) {
+
+    private val log = KotlinLogging.logger {}
+
     /**
      * Create a chore from `draft` when the code is unused in the group.
      *
@@ -57,7 +63,11 @@ class CreateChoreService(
     @Transactional
     operator fun invoke(actor: PersonId, draft: ChoreDraft): Chore? {
         val groupId = personRepository[actor]?.groupId ?: return null
-        if (choreRepository.findByCode(groupId, draft.code) != null) return null
+        LogContext.setGroup(groupId)
+        if (choreRepository.findByCode(groupId, draft.code) != null) {
+            log.warn(AppMarkers.CHORE) { "create chore code clash actor=${actor.value} code=${draft.code}" }
+            return null
+        }
         val created = choreRepository.create(
             Chore(
                 id = ChoreId(0),
@@ -73,6 +83,7 @@ class CreateChoreService(
             )
         )
         notifyGroupChoresChanged(liveUpdates, groupId)
+        log.info(AppMarkers.CHORE) { "chore created actor=${actor.value} chore=${created.id.value} code=${created.code}" }
         return created
     }
 }
@@ -86,6 +97,9 @@ class UpdateChoreService(
     private val personRepository: PersonRepository,
     private val liveUpdates: GroupChoresChangedPort = NoOpGroupChoresChangedPort,
 ) {
+
+    private val log = KotlinLogging.logger {}
+
     /**
      * Replace catalog fields of `choreId` with `draft`.
      *
@@ -101,6 +115,7 @@ class UpdateChoreService(
     @Transactional
     operator fun invoke(actor: PersonId, choreId: ChoreId, draft: ChoreDraft): Chore? {
         val groupId = personRepository[actor]?.groupId ?: return null
+        LogContext.setGroup(groupId)
         val existing = choreRepository.find(choreId) ?: return null
         if (existing.groupId != groupId) return null
         val clash = choreRepository.findByCode(groupId, draft.code)
@@ -118,6 +133,7 @@ class UpdateChoreService(
             )
         )
         notifyGroupChoresChanged(liveUpdates, groupId)
+        log.info(AppMarkers.CHORE) { "chore updated actor=${actor.value} chore=${choreId.value} code=${draft.code}" }
         return updated
     }
 }
@@ -131,6 +147,9 @@ class ArchiveChoreService(
     private val personRepository: PersonRepository,
     private val liveUpdates: GroupChoresChangedPort = NoOpGroupChoresChangedPort,
 ) {
+
+    private val log = KotlinLogging.logger {}
+
     /**
      * Mark `choreId` as archived.
      *
@@ -146,8 +165,10 @@ class ArchiveChoreService(
         val groupId = personRepository[actor]?.groupId ?: return false
         val existing = choreRepository.find(choreId) ?: return false
         if (existing.groupId != groupId) return false
+        LogContext.setGroup(groupId)
         choreRepository.update(existing.copy(archived = true))
         notifyGroupChoresChanged(liveUpdates, groupId)
+        log.info(AppMarkers.CHORE) { "chore archived actor=${actor.value} chore=${choreId.value}" }
         return true
     }
 }
@@ -162,6 +183,9 @@ class RenameChoreService(
     private val personRepository: PersonRepository,
     private val liveUpdates: GroupChoresChangedPort = NoOpGroupChoresChangedPort,
 ) {
+
+    private val log = KotlinLogging.logger {}
+
     /**
      * Set the display name of the chore that owns `eventId`.
      *
@@ -177,11 +201,13 @@ class RenameChoreService(
     operator fun invoke(actor: PersonId, eventId: tk.vhhg.choredebt.model.ChoreEventId, name: String): Boolean {
         if (name.isBlank()) return false
         val groupId = personRepository[actor]?.groupId ?: return false
+        LogContext.setGroup(groupId)
         val event = eventRepository.find(eventId) ?: return false
         if (event.groupId != groupId) return false
         val chore = choreRepository.find(event.choreId) ?: return false
         choreRepository.update(chore.copy(name = name.trim()))
         notifyGroupChoresChanged(liveUpdates, groupId)
+        log.info(AppMarkers.CHORE) { "chore renamed actor=${actor.value} event=${eventId.value}" }
         return true
     }
 }

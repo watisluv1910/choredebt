@@ -6,9 +6,11 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.servlet.mvc.support.RedirectAttributes
+import tk.vhhg.choredebt.log.AppMarkers
 import tk.vhhg.choredebt.model.AuthResult
 import tk.vhhg.choredebt.port.AuthRepository
 import jakarta.servlet.http.HttpServletResponse
+import io.github.oshai.kotlinlogging.KotlinLogging
 
 /**
  * Login, register, restore-password, and logout pages.
@@ -24,6 +26,9 @@ class AuthPageController(
     private val authRepository: AuthRepository,
     private val auth: WebAuthSupport,
 ) {
+
+    private val log = KotlinLogging.logger {}
+
     /**
      * Show the login form, or redirect when already signed in.
      *
@@ -168,6 +173,7 @@ class AuthPageController(
      */
     @PostMapping("/logout")
     fun logout(response: HttpServletResponse): String {
+        log.info(AppMarkers.AUTH) { "web logout" }
         auth.clear(response)
         return "redirect:/"
     }
@@ -180,9 +186,11 @@ class AuthPageController(
     ): String {
         val success = result as? AuthResult.Success
         if (success == null) {
+            log.warn(AppMarkers.AUTH) { "web auth failed ${result::class.simpleName}" }
             redirect.addFlashAttribute("error", authError(result))
             return "redirect:$errorPath"
         }
+        log.info(AppMarkers.AUTH) { "web auth ok" }
         auth.writeTokens(response, success.tokens.first, success.tokens.second)
         return "redirect:/app/debts"
     }

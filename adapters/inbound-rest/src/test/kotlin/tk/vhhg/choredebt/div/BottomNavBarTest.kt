@@ -8,9 +8,13 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 import tk.vhhg.choredebt.div.page.BottomNavBar
 import tk.vhhg.choredebt.div.page.NavItem
+import tk.vhhg.choredebt.log.AppMarkers
 import tools.jackson.databind.json.JsonMapper
+import io.github.oshai.kotlinlogging.KotlinLogging
 
 class BottomNavBarTest {
+
+    private val log = KotlinLogging.logger {}
 
     private val items = listOf(
         NavItem(id = "debts", label = "Debts"),
@@ -58,6 +62,6 @@ class BottomNavBarTest {
 
     @Test
     fun testDumpNavBar() {
-        println(card { BottomNavBar(items) }.json)
+        log.debug(AppMarkers.LIVE) { card { BottomNavBar(items) }.json }
     }
 }
