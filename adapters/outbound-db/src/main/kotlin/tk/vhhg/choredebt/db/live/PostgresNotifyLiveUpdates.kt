@@ -1,5 +1,6 @@
 package tk.vhhg.choredebt.db.live
 
+import org.springframework.jdbc.core.ConnectionCallback
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Component
 import tk.vhhg.choredebt.live.LiveUpdateMessage
@@ -36,11 +37,14 @@ class PostgresNotifyLiveUpdates(
     }
 
     private fun notify(message: LiveUpdateMessage) {
-        jdbcTemplate.queryForList(
-            "SELECT pg_notify(?, ?)",
-            LiveUpdateMessage.CHANNEL,
-            message.encode(),
-        )
+        jdbcTemplate.execute(ConnectionCallback { connection ->
+            connection.prepareStatement("SELECT pg_notify(?, ?)").use { statement ->
+                statement.setString(1, LiveUpdateMessage.CHANNEL)
+                statement.setString(2, message.encode())
+                statement.execute()
+            }
+        })
+
         log.debug(AppMarkers.LIVE) {
             "notify ${message.kind} group=${message.groupId.value} refresh=${message.refreshSplitter}"
         }

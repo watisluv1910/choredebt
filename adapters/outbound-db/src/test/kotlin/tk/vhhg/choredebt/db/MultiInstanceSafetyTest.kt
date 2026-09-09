@@ -140,6 +140,7 @@ class MultiInstanceSafetyTest(
     }
 
     @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     fun notifyIsVisibleOnListenConnection() {
         val dataSource = jdbcTemplate.dataSource!!
         dataSource.connection.use { listen ->
