@@ -90,6 +90,8 @@ services:
       retries: 6
       start_period: 60s
     stop_grace_period: 30s
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
 
 volumes:
   postgres_data:
