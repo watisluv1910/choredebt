@@ -178,6 +178,41 @@ installed. Pass `--env-file .env.local` and
 `CHOREDEBT_COMPOSE_PROJECT=choredebt-local` for the Gradle-managed local
 database. Use `--yes` with `--apply` only in non-interactive automation.
 
+## Actualize from chore-bot
+
+After ChoreDebt already has the imported catalog, use
+`scripts/migration/actualize-chore-bot.sh` to catch up from a later
+`chores.db`. Matching chores are reused by code (`trash`, `dishes`,
+`legacy_<id>`). The script inserts missing chores, missing
+responsibilities, and SQLite events that are not already present; it can
+complete a ChoreDebt open event from a SQLite completion for the same
+person when the assignment timestamps are within three days. Existing
+`active` flags are left unchanged unless you pass `--sync-active`.
+`days_missed` / `last_increment_date` take the greater of the two values.
+
+Orphaned SQLite `Responsible` / `Events` rows that point at a deleted
+chore (the `foreign_key_check` failure `Responsible|…|Chore|…`) are
+dropped from the snapshot only; `chores.db` is not modified.
+
+```bash
+docker compose stop choredebt-web choredebt-worker
+
+bash scripts/migration/actualize-chore-bot.sh \
+  --sqlite /path/to/chore-bot/chores.db \
+  --group-id <choredebt-group-id>
+
+bash scripts/migration/actualize-chore-bot.sh \
+  --sqlite /path/to/chore-bot/chores.db \
+  --group-id <choredebt-group-id> \
+  --apply
+
+docker compose up -d --wait choredebt-web choredebt-worker
+```
+
+The interactive run requires typing `ACTUALIZE <choredebt-group-id>`.
+Do not use `import-chore-bot.sh --skip-conflicts` for this catch-up; that
+skips the overlapping chore and all of its new events.
+
 ## Cutover
 
 1. Deploy the expanded choredebt schema first. Keep the Kotlin bot disabled until Telegram identities and chore catalogs
