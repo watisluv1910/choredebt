@@ -9,7 +9,7 @@
         <p class="panel-description">Текущие долги между участниками группы</p>
       </div>
     </div>
-    <div class="panel-body">
+    <div class="panel-body" id="debts-balances" data-live="debts" data-live-src="/app/debts/fragment">
       <div th:unless="${T(tk.vhhg.choredebt.web.WebFormats).hasNonZeroBalances(balances)}" class="empty-state">
         <span aria-hidden="true">✦</span>
         Долгов нет
@@ -32,14 +32,18 @@
     </div>
     <div class="panel-form">
       <p class="hint">Отметьте людей, которые будут должны вам эту сумму. Если вы уже должны им, сумма зачтётся в счёт долга.</p>
-      <form data-hx-post="/app/debts/split" data-hx-target="#debts-root" data-hx-swap="outerHTML">
+      <p class="error" role="alert" th:if="${debtError}" th:text="${debtError}"></p>
+      <form id="debts-form" data-hx-post="/app/debts/split" data-hx-target="#debts-root" data-hx-swap="outerHTML"
+            data-hx-disabled-elt="#debts-form button">
         <input type="hidden" name="_csrf" th:value="${csrfToken}">
-        <label class="field"><span>Сумма</span><input name="amount" required></label>
-        <label class="field"><span>За что</span><input name="reason"></label>
+        <label class="field"><span>Сумма</span><input name="amount" required inputmode="text" autocomplete="off"
+                                                       placeholder="1200,50 или 300+450" th:value="${form.amount}"></label>
+        <label class="field"><span>За что</span><input name="reason" maxlength="255" th:value="${form.reason}"></label>
         <ul class="choice-list">
           <li th:each="m : ${members}">
             <label class="choice-card">
-              <input type="checkbox" name="members" th:value="${T(tk.vhhg.choredebt.web.WebFormats).personId(m)}">
+              <input type="checkbox" name="members" th:value="${T(tk.vhhg.choredebt.web.WebFormats).personId(m)}"
+                     th:checked="${form.memberSelected(T(tk.vhhg.choredebt.web.WebFormats).personId(m))}">
               <span class="chore-title" th:text="${m.name}"></span>
             </label>
           </li>

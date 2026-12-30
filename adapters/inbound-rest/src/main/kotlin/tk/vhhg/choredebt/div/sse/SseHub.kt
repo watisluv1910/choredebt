@@ -43,7 +43,7 @@ class SseHub {
         zone: ZoneOffset = ZoneOffset.UTC,
     ) {
         val registered = RegisteredEmitter(emitter, zone)
-        emitters.getOrPut(personId) { CopyOnWriteArrayList() }.add(registered)
+        emitters.compute(personId) { _, list -> (list ?: CopyOnWriteArrayList()).apply { add(registered) } }
         log.debug(AppMarkers.LIVE) { "sse subscribe person=${personId.value} connections=${size(personId)}" }
         emitter.onCompletion { unregister(personId, emitter) }
         emitter.onTimeout { unregister(personId, emitter) }
@@ -57,9 +57,9 @@ class SseHub {
      * @param emitter instance previously passed to [register]
      */
     fun unregister(personId: PersonId, emitter: SseEmitter) {
-        emitters[personId]?.removeIf { it.emitter === emitter }
-        if (emitters[personId]?.isEmpty() == true) {
-            emitters.remove(personId)
+        emitters.computeIfPresent(personId) { _, list ->
+            list.removeIf { it.emitter === emitter }
+            list.ifEmpty { null }
         }
     }
 

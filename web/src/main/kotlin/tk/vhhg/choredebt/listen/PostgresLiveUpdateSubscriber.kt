@@ -15,6 +15,8 @@ import kotlin.concurrent.thread
  * Dedicated Postgres LISTEN loop for [LiveUpdateMessage.CHANNEL].
  *
  * Uses a DriverManager connection that is never returned to Hikari.
+ * A payload that fails to render is logged and skipped, so one broken card
+ * does not drop the connection and the notifications behind it.
  * Present only on the web classpath.
  */
 @Component
@@ -71,7 +73,9 @@ class PostgresLiveUpdateSubscriber(
                         for (notification in notifications) {
                             val payload = notification.parameter ?: continue
                             val message = LiveUpdateMessage.decode(payload) ?: continue
-                            handler.handle(message)
+                            runCatching { handler.handle(message) }.onFailure { error ->
+                                log.warn(AppMarkers.LIVE, error) { "live update failed payload=$payload" }
+                            }
                         }
                     }
                 }

@@ -1,5 +1,5 @@
 (function () {
-    const MASK = "дд.ММ.гггг ЧЧ:мм";
+    const MASK = "дд.мм.гггг чч:мм";
 
     function digitsOf(value) {
         return String(value || "").replace(/\D/g, "").slice(0, 12);

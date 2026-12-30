@@ -21,6 +21,7 @@ import java.time.ZoneId
  * Owns `GET /app/profile`, `POST /app/profile/telegram`,
  * `POST /app/profile/chores-active`, `POST /app/profile/penalty-enabled`,
  * and `POST /app/profile/settings`.
+ * Every `POST` redirects back to the page, so a reload never repeats it.
  * Requires a valid session cookie (see [WebAuthInterceptor]).
  *
  */
@@ -41,31 +42,31 @@ class ProfilePageController(
      * link code, and group chore settings.
      *
      * @param user current browser user resolved by the interceptor.
+     * @param notice outcome of the previous form: `saved`, or `null`.
      * @param model Thymeleaf model.
      *
      * @return template name `profile`.
      */
     @GetMapping("/app/profile")
-    fun profile(user: WebUser, model: Model): String {
+    fun profile(user: WebUser, @RequestParam(required = false) notice: String?, model: Model): String {
+        model.addAttribute("profileNotice", notice)
         fill(user, model)
         return "profile"
     }
 
     /**
-     * Issue a fresh Telegram link code and re-render the profile page.
+     * Issue a fresh Telegram link code and return to the profile page.
      *
      * Serves `POST /app/profile/telegram`.
      *
      * @param user current browser user.
-     * @param model Thymeleaf model.
      *
-     * @return template name `profile`.
+     * @return redirect to `/app/profile`.
      */
     @PostMapping("/app/profile/telegram")
-    fun refreshLink(user: WebUser, model: Model): String {
+    fun refreshLink(user: WebUser): String {
         issueTelegramLinkCodeService(user.personId)
-        fill(user, model)
-        return "profile"
+        return "redirect:/app/profile"
     }
 
     /**
@@ -75,11 +76,9 @@ class ProfilePageController(
     fun choresActive(
         user: WebUser,
         @RequestParam active: Boolean,
-        model: Model,
     ): String {
         setPersonActiveForChoresService(user.personId, active)
-        fill(user, model)
-        return "profile"
+        return "redirect:/app/profile"
     }
 
     /**
@@ -89,7 +88,6 @@ class ProfilePageController(
     fun penaltyEnabled(
         user: WebUser,
         @RequestParam enabled: Boolean,
-        model: Model,
     ): String {
         val current = getGroupChoreSettingsService(user.personId)
         if (current != null) {
@@ -104,50 +102,51 @@ class ProfilePageController(
             )
         }
 
-        fill(user, model)
-        return "profile"
+        return "redirect:/app/profile"
     }
 
     /**
-     * Save group chore settings and re-render the profile page.
+     * Save group chore settings and return to the profile page.
      *
      * Serves `POST /app/profile/settings`. An invalid `timezone`
-     * (`GMT±HH:MM`) keeps the current offset. `reminderHour` is clamped to
-     * `0..23`. `telegramGroupChatId` is trimmed and parsed as a
-     * `Long`, or ignored when not numeric. The independently controlled
-     * penalty preference is preserved.
+     * (`GMT±HH:MM`) keeps the current zone, and so does an unchanged offset:
+     * the stored zone may have daylight-saving rules that a fixed offset
+     * loses. `reminderHour` is clamped to `0..23`; blank keeps the current
+     * hour. `telegramGroupChatId` is trimmed; blank clears it and a
+     * non-numeric value is ignored. The independently controlled penalty
+     * preference is preserved.
      *
      * @param user current browser user.
      * @param timezone typed GMT offset such as `GMT+03:00`.
      * @param reminderHour local hour when daily reminders may fire.
      * @param telegramGroupChatId optional Telegram group chat id.
-     * @param model Thymeleaf model.
      *
-     * @return template name `profile`.
+     * @return redirect to `/app/profile`.
      */
     @PostMapping("/app/profile/settings")
     fun settings(
         user: WebUser,
         @RequestParam timezone: String,
-        @RequestParam reminderHour: Int,
+        @RequestParam(required = false) reminderHour: Int?,
         @RequestParam(required = false) telegramGroupChatId: String?,
-        model: Model,
     ): String {
-        val current = getGroupChoreSettingsService(user.personId)
-        val zone = GmtOffset.parse(timezone)
-            ?: current?.zoneId
-            ?: ZoneId.of("Europe/Moscow")
+        val current = getGroupChoreSettingsService(user.personId) ?: return "redirect:/app/profile"
+        val offset = GmtOffset.parse(timezone)
+        val currentOffset = current.zoneId.rules.getOffset(clock.instant())
+        val chatId = telegramGroupChatId.orEmpty().trim()
         updateGroupChoreSettingsService(
             user.personId,
             GroupChoreSettingsDraft(
-                zoneId = zone,
-                reminderHour = reminderHour.coerceIn(0, 23),
-                telegramGroupChatId = telegramGroupChatId?.trim()?.toLongOrNull(),
-                penaltyEnabled = current?.penaltyEnabled ?: false,
+                zoneId = offset?.takeIf { it != currentOffset } ?: current.zoneId,
+                reminderHour = reminderHour?.coerceIn(0, 23) ?: current.reminderHour,
+                telegramGroupChatId = when {
+                    chatId.isEmpty() -> null
+                    else -> chatId.toLongOrNull() ?: current.telegramGroupChatId
+                },
+                penaltyEnabled = current.penaltyEnabled,
             ),
         )
-        fill(user, model)
-        return "profile"
+        return "redirect:/app/profile?notice=saved"
     }
 
     private fun fill(user: WebUser, model: Model) {

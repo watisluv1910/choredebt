@@ -68,6 +68,9 @@ class WebAuthSupport(
     /**
      * Return the existing CSRF cookie, or mint one and set [CSRF].
      *
+     * The interceptor asks before and after the handler; a token minted for
+     * this request is remembered, so the page and the cookie always agree.
+     *
      * @param request incoming request.
      * @param response used when a new token must be issued.
      *
@@ -75,7 +78,9 @@ class WebAuthSupport(
      */
     fun csrfToken(request: HttpServletRequest, response: HttpServletResponse): String {
         cookie(request, CSRF)?.let { return it }
+        (request.getAttribute(CSRF_ATTR) as? String)?.let { return it }
         val token = java.util.UUID.randomUUID().toString()
+        request.setAttribute(CSRF_ATTR, token)
         response.addCookie(tokenCookie(CSRF, token, httpOnly = false))
         return token
     }
@@ -125,5 +130,6 @@ class WebAuthSupport(
         const val CSRF = "XSRF-TOKEN"
         /** [HttpServletRequest] attribute holding [WebUser]. */
         const val USER_ATTR = "webUser"
+        private const val CSRF_ATTR = "webCsrfToken"
     }
 }

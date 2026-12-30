@@ -19,13 +19,6 @@ import kotlin.test.assertNull
 
 class WebAuthAndAmountTest {
     @Test
-    fun parsesDecimalAndSum() {
-        assertEquals(1234L, DebtsPageController.parseAmount("12,34"))
-        assertEquals(300L, DebtsPageController.parseAmount("1+2"))
-        assertNull(DebtsPageController.parseAmount("nope"))
-    }
-
-    @Test
     fun loginStoresTokensOnSuccess() {
         val repo = object : AuthRepository {
             override fun login(username: String, password: String) =

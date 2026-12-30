@@ -3,12 +3,14 @@ package tk.vhhg.choredebt.web
 import jakarta.servlet.http.Cookie
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.mock.web.MockHttpServletResponse
+import org.springframework.web.servlet.ModelAndView
 import tk.vhhg.choredebt.model.AuthResult
 import tk.vhhg.choredebt.model.PersonId
 import tk.vhhg.choredebt.port.AuthRepository
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class WebCsrfInterceptorTest {
@@ -50,6 +52,47 @@ class WebCsrfInterceptorTest {
         val response = MockHttpServletResponse()
         assertFalse(interceptor.preHandle(request, response, Any()))
         assertEquals("/", response.redirectedUrl)
+    }
+
+    @Test
+    fun unauthenticatedHtmxRequestLeavesThePage() {
+        val request = MockHttpServletRequest("GET", "/app/history")
+        request.addHeader("HX-Request", "true")
+        val response = MockHttpServletResponse()
+        assertFalse(interceptor.preHandle(request, response, Any()))
+        assertEquals(401, response.status)
+        assertEquals("/", response.getHeader("HX-Redirect"))
+        assertNull(response.redirectedUrl)
+    }
+
+    @Test
+    fun unauthenticatedEventStreamIsNotRedirected() {
+        val request = MockHttpServletRequest("GET", "/app/events")
+        val response = MockHttpServletResponse()
+        assertFalse(interceptor.preHandle(request, response, Any()))
+        assertEquals(401, response.status)
+        assertNull(response.redirectedUrl)
+    }
+
+    @Test
+    fun oneRequestMintsOneCsrfToken() {
+        val request = MockHttpServletRequest("GET", "/")
+        val response = MockHttpServletResponse()
+        val page = ModelAndView("auth")
+        interceptor.preHandle(request, response, Any())
+        interceptor.postHandle(request, response, Any(), page)
+        val cookies = response.cookies.filter { it.name == WebAuthSupport.CSRF }
+        assertEquals(1, cookies.size)
+        assertEquals(cookies.single().value, page.model["csrfToken"])
+    }
+
+    @Test
+    fun privatePagesAreNotCached() {
+        val request = MockHttpServletRequest("GET", "/")
+        val response = MockHttpServletResponse()
+        interceptor.preHandle(request, response, Any())
+        assertEquals("no-store", response.getHeader("Cache-Control"))
+        assertEquals("DENY", response.getHeader("X-Frame-Options"))
     }
 }
 

@@ -2,14 +2,14 @@ package tk.vhhg.choredebt.web
 
 import tk.vhhg.choredebt.model.Balance
 import tk.vhhg.choredebt.model.Chore
+import tk.vhhg.choredebt.model.ChoreEvent
 import tk.vhhg.choredebt.model.DebtOperation
-import tk.vhhg.choredebt.model.Gender
-import tk.vhhg.choredebt.model.OperationType
+import tk.vhhg.choredebt.model.MoneyRules
 import tk.vhhg.choredebt.model.Person
+import tk.vhhg.choredebt.service.debt.DebtFormatter
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import kotlin.math.absoluteValue
 
 /**
  * Display helpers for Thymeleaf views.
@@ -33,8 +33,17 @@ object WebFormats {
      * @return formatted money string such as `12,05`.
      */
     @JvmStatic
-    fun money(cents: Long): String =
-        "%d,%02d".format(cents.absoluteValue / 100, cents.absoluteValue % 100)
+    fun money(cents: Long): String = MoneyRules.format(cents)
+
+    /**
+     * Format an amount in cents for an editable field, for example `200.00`.
+     *
+     * @param cents amount in cents; negative values are shown without a minus.
+     *
+     * @return plain decimal string.
+     */
+    @JvmStatic
+    fun moneyInput(cents: Long): String = MoneyRules.formatInput(cents)
 
     /**
      * Numeric person id for form fields. [tk.vhhg.choredebt.model.PersonId] is a value class and is
@@ -54,6 +63,13 @@ object WebFormats {
     @JvmStatic
     fun choreId(chore: Chore): Long = chore.id.value
 
+    /**
+     * Numeric event id for Thymeleaf. The getter of a value-class property has
+     * a mangled name, so Spring EL cannot read `event.id`.
+     */
+    @JvmStatic
+    fun eventId(event: ChoreEvent): Long = event.id.value
+
     /** Whether a weekday-aligned chore contains the supplied ISO weekday. */
     @JvmStatic
     fun choreHasWeekday(chore: Chore, weekday: Int): Boolean =
@@ -65,7 +81,7 @@ object WebFormats {
         chore.schedule.period.toDays().coerceAtLeast(1)
 
     /**
-     * Whether `person` is selected as an active responsible for `chore`.
+     * Whether `person` is on the roster of `chore`.
      *
      * Kept in Kotlin because Spring EL cannot reliably dispatch `contains`
      * against Kotlin's specialized empty-set implementation.
@@ -111,21 +127,7 @@ object WebFormats {
      * @return Russian sentence such as `Боб должен Алисе 10,00`.
      */
     @JvmStatic
-    fun balanceLine(balance: Balance): String {
-        if (balance.amount == 0L) return ""
-
-        val debtor: Person
-        val creditor: Person
-        if (balance.amount > 0L) {
-            debtor = balance.person2
-            creditor = balance.person1
-        } else {
-            debtor = balance.person1
-            creditor = balance.person2
-        }
-
-        return "${debtor.name} ${owesVerb(debtor)} ${creditor.dative} ${money(balance.amount)}"
-    }
+    fun balanceLine(balance: Balance): String = DebtFormatter.balanceLine(balance)
 
     /**
      * History row copy: who owed, returned, or paid into the shared fund.
@@ -135,43 +137,5 @@ object WebFormats {
      * @return Russian sentence such as `Боб должен Алисе 10,00`.
      */
     @JvmStatic
-    fun operationLine(op: DebtOperation): String {
-        val amount = money(op.amount)
-
-        val p1: Person
-        val p2: Person
-        if (isPerson1First(op)) {
-            p1 = op.person1
-            p2 = op.person2
-        } else {
-            p2 = op.person1
-            p1 = op.person2
-        }
-
-        val verb = when {
-            p2.gender == Gender.FEMALE && op.operationType == OperationType.CHORE -> "внесла в общий фонд"
-            p2.gender == Gender.MALE && op.operationType == OperationType.CHORE -> "внёс в общий фонд"
-            p2.gender == Gender.MALE && op.operationType == OperationType.DEBT -> "должен"
-            p2.gender == Gender.FEMALE && op.operationType == OperationType.DEBT -> "должна"
-            p2.gender == Gender.MALE && op.operationType == OperationType.RETURN -> "вернул"
-            p2.gender == Gender.FEMALE && op.operationType == OperationType.RETURN -> "вернула"
-            op.operationType == OperationType.RETURN -> "вернул"
-            else -> "должен"
-        }
-
-        return if (op.operationType == OperationType.CHORE) {
-            "${p2.name} $verb $amount"
-        } else {
-            "${p2.name} $verb ${p1.dative} $amount"
-        }
-    }
-
-    private fun owesVerb(person: Person): String =
-        if (person.gender == Gender.FEMALE) "должна" else "должен"
-
-    private fun isPerson1First(op: DebtOperation): Boolean =
-        op.amount > 0L && op.operationType in listOf(
-            OperationType.CHORE,
-            OperationType.DEBT,
-        ) || op.amount < 0L && op.operationType == OperationType.RETURN
+    fun operationLine(op: DebtOperation): String = DebtFormatter.operationLine(op)
 }

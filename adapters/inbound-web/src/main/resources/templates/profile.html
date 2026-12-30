@@ -7,6 +7,7 @@
 <main class="page-shell">
   <header th:replace="~{fragments/shell :: header}"></header>
   <div class="stack">
+    <p class="message is-ok settings-toast" role="status" th:if="${profileNotice == 'saved'}">Настройки сохранены</p>
     <section class="panel">
       <div class="panel-header">
         <div class="panel-heading">
@@ -57,7 +58,7 @@
         <div class="profile-participation" th:if="${settings != null}">
           <span>
             <strong>Штрафы</strong>
-            <small>Автоматически начислять штрафы за просроченные дела</small>
+            <small>Автоматически начислять штрафы за просроченные дела, у которых включён штраф</small>
           </span>
           <form class="participation-toggle-form" method="post" action="/app/profile/penalty-enabled">
             <input type="hidden" name="_csrf" th:value="${csrfToken}">
@@ -98,7 +99,7 @@
                      th:value="${timezoneRaw}">
             </div>
           </label>
-          <label class="field"><span>Час напоминания</span><input name="reminderHour" type="number" min="0" max="23" th:value="${settings.reminderHour}"></label>
+          <label class="field"><span>Час напоминания</span><input name="reminderHour" type="number" min="0" max="23" required th:value="${settings.reminderHour}"></label>
           <label class="field"><span>Telegram chat id группы</span><input name="telegramGroupChatId" th:value="${settings.telegramGroupChatId}"></label>
           <div class="form-actions">
             <button class="primary-button" type="submit">Сохранить</button>

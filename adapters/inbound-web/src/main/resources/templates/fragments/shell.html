@@ -17,8 +17,7 @@
     </script>
     <link rel="preload" href="/fonts/inter-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-    <!--suppress HtmlUnknownTarget, HtmlLibraryLocalLibExpected -->
-    <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
+    <script src="/js/htmx.min.js" defer></script>
     <script src="/js/details.js" defer></script>
     <link rel="stylesheet" href="/css/fonts.css">
     <link rel="stylesheet" href="/css/app.css">
@@ -101,19 +100,6 @@
 <th:block th:fragment="theme">
     <script src="/js/theme.js"></script>
 </th:block>
-<script th:fragment="live">
-    (function () {
-        if (!window.EventSource || !document.querySelector("header")) return;
-        var es = new EventSource("/app/events");
-        es.addEventListener("debts", function () {
-            if (location.pathname.indexOf("/app/debts") === 0) location.reload();
-            if (location.pathname.indexOf("/app/history") === 0) location.reload();
-        });
-        es.addEventListener("chores", function () {
-            if (location.pathname.indexOf("/app/chores") === 0) location.reload();
-            if (location.pathname.indexOf("/app/leaderboard") === 0) location.reload();
-        });
-    })();
-</script>
+<script th:fragment="live" src="/js/live.js"></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ru" xmlns:th="http://www.thymeleaf.org">
 <body>
-<div class="content-grid" th:fragment="panel" id="chores-root">
+<div class="content-grid" th:fragment="panel" id="chores-root" data-live="chores" data-live-src="/app/chores/fragment">
   <section class="panel" aria-labelledby="chores-title">
     <div class="panel-header">
       <div class="panel-heading">
@@ -19,9 +19,9 @@
           <li class="chore-item" th:each="item : ${items}">
             <label class="chore-card"
                    th:classappend="${item.urgency.name() == 'OVERDUE'} ? ' overdue' : (${item.urgency.name() == 'WARNING'} ? ' warning' : '')">
-              <input class="chore-checkbox" form="chore-actions" type="checkbox" name="eventIds" th:value="${item.event.id}">
+              <input class="chore-checkbox" form="chore-actions" type="checkbox" name="eventIds" th:value="${T(tk.vhhg.choredebt.web.WebFormats).eventId(item.event)}">
               <span class="chore-copy">
-                <span class="chore-title"><span class="chore-id" th:text="${'#' + item.event.id}"></span><span th:text="${item.chore.name}"></span></span>
+                <span class="chore-title"><span class="chore-id" th:text="${'#' + T(tk.vhhg.choredebt.web.WebFormats).eventId(item.event)}"></span><span th:text="${item.chore.name}"></span></span>
                 <span class="chore-meta">
                   <span th:text="${item.assignedPerson.name}"></span>
                   <span aria-hidden="true">|</span>
@@ -32,7 +32,7 @@
           </li>
         </ul>
         <form id="chore-actions" method="post" data-hx-target="#chores-root"
-              data-hx-swap="outerHTML" data-hx-disabled-elt="find button">
+              data-hx-swap="outerHTML" data-hx-disabled-elt="#chore-actions button">
           <input type="hidden" name="_csrf" th:value="${csrfToken}">
           <div class="form-actions chore-bulk-actions">
             <button class="secondary" type="submit" formaction="/app/chores/take"

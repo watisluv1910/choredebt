@@ -22,7 +22,9 @@ import tk.vhhg.choredebt.log.LogContext
  *   and stores it as request attribute [WebAuthSupport.USER_ATTR].
  * - Anonymous access is allowed only on `/`, `/login`,
  *   `/register`, and `/restore`; other paths redirect to
- *   `/`.
+ *   `/`. HTMX gets `HX-Redirect` instead, otherwise it would swap the login
+ *   page into the current panel, and the event stream gets `401`.
+ * - Marks pages as private: they are never stored by caches and never framed.
  * - After the handler, adds `currentUser`, `csrfToken`, and
  *   `nav` to the Thymeleaf model.
  *
@@ -59,6 +61,10 @@ class WebAuthInterceptor(
         }
 
         auth.csrfToken(request, response)
+        response.setHeader("Cache-Control", "no-store")
+        response.setHeader("X-Content-Type-Options", "nosniff")
+        response.setHeader("X-Frame-Options", "DENY")
+        response.setHeader("Referrer-Policy", "same-origin")
         val public = path == "/" || path == "/login" || path == "/register" || path == "/restore"
         if (public) {
             log.debug(markerFor(path)) { "web ${request.method} $path" }
@@ -67,7 +73,7 @@ class WebAuthInterceptor(
 
         if (user == null) {
             log.debug(AppMarkers.AUTH) { "web unauthenticated ${request.method} $path" }
-            response.sendRedirect("/")
+            requireLogin(request, response)
             return false
         }
 
@@ -105,6 +111,17 @@ class WebAuthInterceptor(
         ex: Exception?,
     ) {
         LogContext.clear()
+    }
+
+    private fun requireLogin(request: HttpServletRequest, response: HttpServletResponse) {
+        when {
+            request.getHeader("HX-Request") != null -> {
+                response.status = HttpStatus.UNAUTHORIZED.value()
+                response.setHeader("HX-Redirect", "/")
+            }
+            request.requestURI == "/app/events" -> response.status = HttpStatus.UNAUTHORIZED.value()
+            else -> response.sendRedirect("/")
+        }
     }
 
     private fun markerFor(path: String) = when {

@@ -7,14 +7,17 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestParam
 import tk.vhhg.choredebt.model.Chore
 import tk.vhhg.choredebt.model.ChoreId
+import tk.vhhg.choredebt.model.ChoreRules
 import tk.vhhg.choredebt.model.ChoreSchedule
+import tk.vhhg.choredebt.model.MoneyRules
 import tk.vhhg.choredebt.model.PersonId
-import tk.vhhg.choredebt.port.ChoreRepository
 import tk.vhhg.choredebt.service.GetGroupService
 import tk.vhhg.choredebt.service.chore.ArchiveChoreService
+import tk.vhhg.choredebt.service.chore.AssignDueChoresService
 import tk.vhhg.choredebt.service.chore.ChoreDraft
 import tk.vhhg.choredebt.service.chore.CreateChoreService
 import tk.vhhg.choredebt.service.chore.GetChoreCatalogService
+import tk.vhhg.choredebt.service.chore.GetChoreResponsiblesService
 import tk.vhhg.choredebt.service.chore.SetChoreResponsibilitiesService
 import tk.vhhg.choredebt.service.chore.UpdateChoreService
 import java.time.DayOfWeek
@@ -31,6 +34,23 @@ internal enum class ChoreSettingsSort(val parameter: String) {
     companion object {
         fun parse(parameter: String?): ChoreSettingsSort =
             entries.firstOrNull { it.parameter == parameter } ?: CREATED_DESC
+    }
+}
+
+/** Why a chore form was rejected; `parameter` travels in the redirect query. */
+internal enum class ChoreSettingsError(val parameter: String, val text: String) {
+    INVALID_CODE(
+        "invalid-code",
+        "Код: латинские буквы, цифры, «-» и «_», первая — буква, не длиннее 32 символов",
+    ),
+    INVALID_NAME("invalid-name", "Укажите название не длиннее ${ChoreRules.MAX_NAME_LENGTH} символов"),
+    INVALID_PENALTY("invalid-penalty", "Некорректная сумма штрафа"),
+    CODE_TAKEN("code-taken", "Код уже занят другим делом"),
+    ;
+
+    companion object {
+        fun parse(parameter: String?): ChoreSettingsError? =
+            entries.firstOrNull { it.parameter == parameter }
     }
 }
 
@@ -59,18 +79,20 @@ internal fun sortChoresForSettings(
  *
  * Owns `GET /app/chores/settings`, `POST /app/chores/settings/create`,
  * `POST /app/chores/settings/update`, and `POST /app/chores/settings/archive`.
+ * Every `POST` redirects back to the page, so a reload never repeats it.
  * Requires a valid session cookie (see [WebAuthInterceptor]).
  *
  */
 @Controller
 class ChoreSettingsPageController(
     private val getChoreCatalogService: GetChoreCatalogService,
+    private val getChoreResponsiblesService: GetChoreResponsiblesService,
     private val createChoreService: CreateChoreService,
     private val updateChoreService: UpdateChoreService,
     private val archiveChoreService: ArchiveChoreService,
     private val setChoreResponsibilitiesService: SetChoreResponsibilitiesService,
+    private val assignDueChoresService: AssignDueChoresService,
     private val getGroupService: GetGroupService,
-    private val choreRepository: ChoreRepository,
 ) {
     /**
      * Render the chore settings page for the signed-in user's group.
@@ -81,6 +103,8 @@ class ChoreSettingsPageController(
      * @param user current browser user resolved by the interceptor.
      * @param sort requested chore order; defaults to newest first.
      * @param sortExpanded whether to keep the sorting controls expanded.
+     * @param notice outcome of the previous form: `created`, `updated`, or `archived`.
+     * @param error reason the previous form was rejected (see [ChoreSettingsError]).
      * @param model Thymeleaf model.
      *
      * @return template name `chore-settings`.
@@ -90,17 +114,22 @@ class ChoreSettingsPageController(
         user: WebUser,
         @RequestParam(defaultValue = "created-desc") sort: String,
         @RequestParam(defaultValue = "false") sortExpanded: Boolean,
+        @RequestParam(required = false) notice: String?,
+        @RequestParam(required = false) error: String?,
         model: Model,
     ): String {
+        model.addAttribute("settingsNotice", notice)
+        model.addAttribute("settingsError", ChoreSettingsError.parse(error)?.text)
         fill(user, model, sort, sortExpanded)
         return "chore-settings"
     }
 
     /**
-     * Create a chore and optionally assign selected members, then re-render settings.
+     * Create a chore, assign selected members, and return to the settings page.
      *
      * Serves `POST /app/chores/settings/create`. When `members` is
-     * non-empty and creation succeeds, those members are marked responsible.
+     * non-empty and creation succeeds, those members are marked responsible
+     * and the first assignment appears at once if the chore is due.
      *
      * @param user current browser user.
      * @param code chore code (stored lowercased and trimmed).
@@ -109,12 +138,14 @@ class ChoreSettingsPageController(
      * @param periodDays interval length in days; default `7`, at least `1`.
      * @param weekdays selected ISO weekdays `1..7`; default Monday.
      * @param weekday legacy single weekday parameter.
+     * @param overdueAfterDays days until the chore is overdue; blank keeps the default.
+     * @param penaltyEnabled whether overdue days are fined.
+     * @param penaltyAmount fine per member; blank keeps the default.
      * @param members optional person ids to mark responsible.
      * @param sort requested chore order to preserve after creation.
      * @param sortExpanded whether to keep the sorting controls expanded.
-     * @param model Thymeleaf model.
      *
-     * @return template name `chore-settings`.
+     * @return redirect to `/app/chores/settings`.
      */
     @PostMapping("/app/chores/settings/create")
     fun create(
@@ -125,28 +156,35 @@ class ChoreSettingsPageController(
         @RequestParam(defaultValue = "7") periodDays: Long,
         @RequestParam(required = false) weekdays: List<Int>?,
         @RequestParam(required = false) weekday: Int?,
+        @RequestParam(required = false) overdueAfterDays: Int?,
+        @RequestParam(defaultValue = "false") penaltyEnabled: Boolean,
+        @RequestParam(required = false) penaltyAmount: String?,
         @RequestParam(required = false) members: List<Int>?,
         @RequestParam(defaultValue = "created-desc") sort: String,
         @RequestParam(defaultValue = "false") sortExpanded: Boolean,
-        model: Model,
     ): String {
-        val chore = createChoreService(user.personId, draft(code, name, kind, periodDays, weekdays, weekday))
-        if (chore != null && !members.isNullOrEmpty()) {
+        draftError(code, name, penaltyAmount)?.let { return back(sort, sortExpanded, error = it) }
+        val draft = draft(
+            code, name, kind, periodDays, weekdays, weekday, overdueAfterDays, penaltyEnabled, penaltyAmount,
+        )
+        val chore = createChoreService(user.personId, draft)
+            ?: return back(sort, sortExpanded, error = ChoreSettingsError.CODE_TAKEN)
+        if (!members.isNullOrEmpty()) {
             setChoreResponsibilitiesService(
                 user.personId,
                 chore.id,
                 members.associate { PersonId(it) to true },
             )
+            assignDueChoresService(chore.groupId)
         }
-        fill(user, model, sort, sortExpanded)
-        return "chore-settings"
+        return back(sort, sortExpanded, notice = "created")
     }
 
     /**
-     * Update a chore and replace its responsibility set, then re-render settings.
+     * Update a chore, replace its responsibility set, and return to the settings page.
      *
      * Serves `POST /app/chores/settings/update`. Every group member is
-     * written: selected `members` become active, others inactive.
+     * written: selected `members` become responsible, others do not.
      *
      * @param user current browser user.
      * @param choreId chore to update.
@@ -156,12 +194,14 @@ class ChoreSettingsPageController(
      * @param periodDays interval length in days; default `7`, at least `1`.
      * @param weekdays selected ISO weekdays `1..7`; default Monday.
      * @param weekday legacy single weekday parameter.
+     * @param overdueAfterDays days until the chore is overdue; blank keeps the stored value.
+     * @param penaltyEnabled whether overdue days are fined.
+     * @param penaltyAmount fine per member; blank keeps the stored value.
      * @param members person ids that should remain responsible; `null` means none.
      * @param sort requested chore order to preserve after the update.
      * @param sortExpanded whether to keep the sorting controls expanded.
-     * @param model Thymeleaf model.
      *
-     * @return template name `chore-settings`.
+     * @return redirect to `/app/chores/settings`.
      */
     @PostMapping("/app/chores/settings/update")
     fun update(
@@ -173,28 +213,30 @@ class ChoreSettingsPageController(
         @RequestParam(defaultValue = "7") periodDays: Long,
         @RequestParam(required = false) weekdays: List<Int>?,
         @RequestParam(required = false) weekday: Int?,
+        @RequestParam(required = false) overdueAfterDays: Int?,
+        @RequestParam(defaultValue = "false") penaltyEnabled: Boolean,
+        @RequestParam(required = false) penaltyAmount: String?,
         @RequestParam(required = false) members: List<Int>?,
         @RequestParam(defaultValue = "created-desc") sort: String,
         @RequestParam(defaultValue = "false") sortExpanded: Boolean,
-        model: Model,
     ): String {
+        draftError(code, name, penaltyAmount)?.let { return back(sort, sortExpanded, error = it) }
         val updated = updateChoreService(
             user.personId,
             ChoreId(choreId),
-            draft(code, name, kind, periodDays, weekdays, weekday),
-        )
-        if (updated != null) {
-            val selected = members.orEmpty().map(::PersonId).toSet()
-            val all = getGroupService(user.personId).associate { it.id to (it.id in selected) }
-            setChoreResponsibilitiesService(user.personId, ChoreId(choreId), all)
-            model.addAttribute("settingsNotice", "updated")
-        }
-        fill(user, model, sort, sortExpanded)
-        return "chore-settings"
+            draft(
+                code, name, kind, periodDays, weekdays, weekday, overdueAfterDays, penaltyEnabled, penaltyAmount,
+            ),
+        ) ?: return back(sort, sortExpanded, error = ChoreSettingsError.CODE_TAKEN)
+        val selected = members.orEmpty().map(::PersonId).toSet()
+        val all = getGroupService(user.personId).associate { it.id to (it.id in selected) }
+        setChoreResponsibilitiesService(user.personId, updated.id, all)
+        assignDueChoresService(updated.groupId)
+        return back(sort, sortExpanded, notice = "updated")
     }
 
     /**
-     * Archive a chore and re-render settings.
+     * Archive a chore and return to the settings page.
      *
      * Serves `POST /app/chores/settings/archive`.
      *
@@ -202,9 +244,8 @@ class ChoreSettingsPageController(
      * @param choreId chore to archive.
      * @param sort requested chore order to preserve after archiving.
      * @param sortExpanded whether to keep the sorting controls expanded.
-     * @param model Thymeleaf model.
      *
-     * @return template name `chore-settings`.
+     * @return redirect to `/app/chores/settings`.
      */
     @PostMapping("/app/chores/settings/archive")
     fun archive(
@@ -212,23 +253,15 @@ class ChoreSettingsPageController(
         @RequestParam choreId: Long,
         @RequestParam(defaultValue = "created-desc") sort: String,
         @RequestParam(defaultValue = "false") sortExpanded: Boolean,
-        model: Model,
     ): String {
-        if (archiveChoreService(user.personId, ChoreId(choreId))) {
-            model.addAttribute("settingsNotice", "archived")
-        }
-        fill(user, model, sort, sortExpanded)
-        return "chore-settings"
+        val archived = archiveChoreService(user.personId, ChoreId(choreId))
+        return back(sort, sortExpanded, notice = if (archived) "archived" else null)
     }
 
     private fun fill(user: WebUser, model: Model, sortParameter: String, sortExpanded: Boolean) {
         val catalog = getChoreCatalogService(user.personId, includeArchived = false)
-        val responsibilities = catalog.associate { chore ->
-            chore.id.value to choreRepository.listResponsibilities(chore.id)
-                .filter { it.active }
-                .map { it.personId.value }
-                .toSet()
-        }
+        val responsibilities = getChoreResponsiblesService(user.personId)
+            .entries.associate { (choreId, people) -> choreId.value to people.map { it.value }.toSet() }
         val sort = ChoreSettingsSort.parse(sortParameter)
         model.addAttribute("chores", sortChoresForSettings(catalog, responsibilities, sort))
         model.addAttribute("members", getGroupService(user.personId))
@@ -236,6 +269,29 @@ class ChoreSettingsPageController(
         model.addAttribute("sort", sort.parameter)
         model.addAttribute("sortExpanded", sortExpanded)
         model.addAttribute("nav", "/app/chores/settings")
+    }
+
+    private fun back(
+        sort: String,
+        sortExpanded: Boolean,
+        notice: String? = null,
+        error: ChoreSettingsError? = null,
+    ): String {
+        val query = listOfNotNull(
+            "sort=${ChoreSettingsSort.parse(sort).parameter}",
+            "sortExpanded=$sortExpanded",
+            notice?.let { "notice=$it" },
+            error?.let { "error=${it.parameter}" },
+        )
+        return "redirect:/app/chores/settings?${query.joinToString("&")}"
+    }
+
+    private fun draftError(code: String, name: String, penaltyAmount: String?): ChoreSettingsError? = when {
+        !ChoreRules.isValidCode(code.lowercase().trim()) -> ChoreSettingsError.INVALID_CODE
+        !ChoreRules.isValidName(name) -> ChoreSettingsError.INVALID_NAME
+        !penaltyAmount.isNullOrBlank() && (MoneyRules.parse(penaltyAmount) ?: -1L) < 0L ->
+            ChoreSettingsError.INVALID_PENALTY
+        else -> null
     }
 
     /**
@@ -248,9 +304,12 @@ class ChoreSettingsPageController(
      * @param code raw chore code.
      * @param name display name.
      * @param kind `CONTINUOUS`, `WEEKDAY_ALIGNED`, or interval.
-     * @param periodDays interval days, coerced to at least 1.
+     * @param periodDays interval days, kept within `1..`[MAX_DAYS].
      * @param weekdays selected ISO weekdays.
      * @param weekday legacy single ISO weekday.
+     * @param overdueAfterDays overdue window in days, kept within `1..`[MAX_DAYS], or `null`.
+     * @param penaltyEnabled whether overdue days are fined.
+     * @param penaltyAmount raw fine, already checked by [draftError].
      *
      * @return draft passed to create/update services.
      */
@@ -261,6 +320,9 @@ class ChoreSettingsPageController(
         periodDays: Long,
         weekdays: List<Int>?,
         weekday: Int?,
+        overdueAfterDays: Int?,
+        penaltyEnabled: Boolean,
+        penaltyAmount: String?,
     ): ChoreDraft {
         val schedule = when (kind) {
             "CONTINUOUS" -> ChoreSchedule.continuous()
@@ -272,8 +334,20 @@ class ChoreSettingsPageController(
                     .map(DayOfWeek::of)
                     .toSet(),
             )
-            else -> ChoreSchedule.interval(Duration.ofDays(periodDays.coerceAtLeast(1)))
+            else -> ChoreSchedule.interval(Duration.ofDays(periodDays.coerceIn(1L, MAX_DAYS.toLong())))
         }
-        return ChoreDraft(code.lowercase().trim(), name, schedule)
+        return ChoreDraft(
+            code = code.lowercase().trim(),
+            name = name,
+            schedule = schedule,
+            overdueAfterDays = overdueAfterDays?.coerceIn(1, MAX_DAYS),
+            penaltyEnabled = penaltyEnabled,
+            penaltyAmountCents = penaltyAmount?.let(MoneyRules::parse),
+        )
+    }
+
+    companion object {
+        /** Longest period and overdue window accepted by the form, in days. */
+        const val MAX_DAYS = 3650
     }
 }

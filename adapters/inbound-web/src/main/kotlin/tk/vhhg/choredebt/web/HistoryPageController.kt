@@ -76,10 +76,11 @@ class HistoryPageController(
      *
      * Serves `POST /app/history/cancel`. Reloads the first filtered page
      * (cursor `null`). Sets `cancelNotice` to `ok` when
-     * the transaction was removed, or `denied` when the actor does not
-     * own the latest transaction or there is none.
+     * the transaction was removed, or `denied` when the confirmed transaction
+     * is no longer the latest one or the actor did not add it.
      *
      * @param user current browser user.
+     * @param transactionId transaction shown in the confirmation dialog.
      * @param author preserved filter field.
      * @param participant preserved participant filter fields.
      * @param from preserved filter field.
@@ -92,6 +93,7 @@ class HistoryPageController(
     @PostMapping("/app/history/cancel")
     fun cancel(
         user: WebUser,
+        @RequestParam transactionId: Long,
         @RequestParam(required = false) author: String?,
         @RequestParam(required = false) participant: List<String>?,
         @RequestParam(required = false) from: String?,
@@ -99,7 +101,7 @@ class HistoryPageController(
         @RequestParam(required = false) expanded: String?,
         model: Model,
     ): String {
-        val removed = cancelDebtTransactionService(user.personId)
+        val removed = cancelDebtTransactionService(user.personId, transactionId)
         fill(
             user,
             null,
