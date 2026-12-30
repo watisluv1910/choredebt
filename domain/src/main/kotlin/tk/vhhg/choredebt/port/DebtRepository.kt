@@ -175,6 +175,15 @@ interface DebtRepository {
     fun getLastTransaction(groupId: GroupId): List<DebtOperation>
 
     /**
+     * Load every operation of the latest transaction that somebody added by hand.
+     *
+     * @param groupId group whose transaction is requested.
+     *
+     * @return operations of that transaction without regard to later fines, or empty if none.
+     */
+    fun getLastManualTransaction(groupId: GroupId): List<DebtOperation> = getLastTransaction(groupId)
+
+    /**
      * Load every operation of one transaction.
      *
      * @param groupId       group that owns the transaction.

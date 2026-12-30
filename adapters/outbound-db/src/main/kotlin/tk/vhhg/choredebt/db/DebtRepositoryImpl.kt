@@ -291,6 +291,16 @@ class DebtRepositoryImpl(
     }
 
     /**
+     * All operations of the latest transaction that is not a fine.
+     *
+     * @param groupId group to inspect.
+     *
+     * @return operations of that transaction, possibly empty.
+     */
+    override fun getLastManualTransaction(groupId: GroupId): List<DebtOperation> =
+        getTransaction(groupId, debtJpaRepository.findLatestManualTransactionId(groupId.value))
+
+    /**
      * All operations of one transaction in the group.
      *
      * @param groupId       owning group.

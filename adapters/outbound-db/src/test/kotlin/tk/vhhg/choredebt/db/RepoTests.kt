@@ -496,6 +496,8 @@ class RepoTests(
         assertEquals(listOf("returned"), reasonsBy(john))
         assertEquals(emptyList(), reasonsBy(pou))
         assertEquals(null, debtRepo.getLastTransaction(GroupId(1)).single().author)
+        assertEquals("returned", debtRepo.getLastManualTransaction(GroupId(1)).single().reason)
+        assertEquals(emptyList(), debtRepo.getLastManualTransaction(GroupId(77)))
     }
 
     @Test

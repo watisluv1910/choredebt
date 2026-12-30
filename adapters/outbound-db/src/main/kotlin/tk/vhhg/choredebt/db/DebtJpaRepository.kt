@@ -157,6 +157,21 @@ interface DebtJpaRepository : JpaRepository<DebtOperationEntity, Long> {
     fun findLatestTransactionId(groupId: Int): Long
 
     /**
+     * Highest `operation_id` in the group that is not a fine.
+     *
+     * @param groupId group to inspect.
+     *
+     * @return max transaction id, or `0` when there are no such rows.
+     */
+    @Query(
+        """
+        SELECT COALESCE(MAX(d.transactionId), 0) FROM DebtOperationEntity d
+        WHERE d.groupId = :groupId AND d.operationType <> 'chore'
+        """
+    )
+    fun findLatestManualTransactionId(groupId: Int): Long
+
+    /**
      * All operations that share one transaction id.
      *
      * @param groupId       owning group.

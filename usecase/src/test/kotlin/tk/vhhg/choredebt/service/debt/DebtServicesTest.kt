@@ -402,6 +402,18 @@ class DebtServicesTest {
     }
 
     @Test
+    fun testFineDoesNotBlockCancellationOfOwnOperation() {
+        groups[PersonId(1)] = GroupId(1)
+        groups[PersonId(2)] = GroupId(1)
+        splitService.invoke(PersonId(1), listOf(PersonId(2)), 1000, "mistake")
+        assertNotNull(PunishmentService(repo, personRepo)(PersonId(1), PersonId(2), 20_000, "Посуда"))
+
+        assertNull(cancelDebt(PersonId(2)))
+        assertEquals("mistake", cancelDebt(PersonId(1))?.single()?.reason)
+        assertEquals(listOf("Посуда"), getHistoryService(PersonId(1), 1L).map { it.reason })
+    }
+
+    @Test
     fun testCancelRemovesOnlyTheConfirmedTransaction() {
         groups[PersonId(1)] = GroupId(1)
         groups[PersonId(2)] = GroupId(1)

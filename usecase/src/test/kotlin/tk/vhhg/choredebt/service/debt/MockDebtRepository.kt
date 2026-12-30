@@ -129,6 +129,11 @@ class MockDebtRepository(
         return operations.filter { it.transactionId == lastTxId }
     }
 
+    override fun getLastManualTransaction(groupId: GroupId): List<DebtOperation> {
+        val manual = operations.filter { it.operationType != OperationType.CHORE }
+        return manual.filter { op -> op.transactionId == manual.maxOf { it.transactionId } }
+    }
+
     override fun getTransaction(groupId: GroupId, transactionId: Long): List<DebtOperation> =
         operations.filter { it.transactionId == transactionId && it.groupId == groupId }
 

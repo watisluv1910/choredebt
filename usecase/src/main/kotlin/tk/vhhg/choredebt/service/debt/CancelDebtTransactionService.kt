@@ -19,6 +19,9 @@ import tk.vhhg.choredebt.service.pushAfterCommit
 
 /**
  * Application service that cancels the group's latest debt transaction when the actor created it.
+ *
+ * Automatic fines are skipped: nobody can cancel them, and they must not keep
+ * people from correcting their own mistake.
  */
 @Service
 class CancelDebtTransactionService(
@@ -40,7 +43,7 @@ class CancelDebtTransactionService(
     @Transactional(readOnly = true)
     fun peek(personId: PersonId): List<DebtOperation>? {
         val groupId = personRepository[personId]?.groupId ?: return null
-        val tx = debtRepository.getLastTransaction(groupId)
+        val tx = debtRepository.getLastManualTransaction(groupId)
 
         if (tx.isEmpty()) return null
         if (tx[0].author != personId) {
@@ -56,9 +59,9 @@ class CancelDebtTransactionService(
     /**
      * Cancel the latest group transaction if the actor added it.
      *
-     * Ownership is the first operation's [author][DebtOperation.author], so
-     * automatic fines cannot be cancelled. Live-update listeners and the
-     * counterparts' devices are notified only after a successful commit.
+     * Ownership is the first operation's [author][DebtOperation.author].
+     * Live-update listeners and the counterparts' devices are notified only
+     * after a successful commit.
      *
      * @param personId              actor requesting cancellation.
      * @param expectedTransactionId transaction the actor confirmed; when it is no longer the latest one
