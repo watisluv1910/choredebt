@@ -33,11 +33,11 @@ class MockPersonRepository(
     override fun get(personId: PersonId): Person {
         return Person(
             id = personId,
-            name = "Person $personId",
+            name = "Person ${personId.value}",
             groupId = groups[personId] ?: GroupId(0),
             gender = personId.deriveGender(),
-            dative = "to Person $personId",
-            username = "User $personId",
+            dative = "to Person ${personId.value}",
+            username = "User ${personId.value}",
         )
     }
     private fun PersonId.deriveGender(): Gender {

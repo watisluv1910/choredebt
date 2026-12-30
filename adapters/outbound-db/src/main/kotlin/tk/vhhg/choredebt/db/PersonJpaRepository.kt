@@ -37,11 +37,14 @@ interface PersonJpaRepository : JpaRepository<PersonEntity, Int> {
     fun findByTelegramUserId(telegramUserId: Long): PersonEntity?
 
     /**
-     * Person whose stored Telegram username matches.
+     * Person whose stored Telegram username matches, ignoring case.
+     *
+     * The column is not unique: a username may move to another account. The
+     * most recently created person wins.
      *
      * @param telegramUsername `persons.telegram_username`.
      *
      * @return matching row, or `null`.
      */
-    fun findByTelegramUsername(telegramUsername: String): PersonEntity?
+    fun findFirstByTelegramUsernameIgnoreCaseOrderByIdDesc(telegramUsername: String): PersonEntity?
 }

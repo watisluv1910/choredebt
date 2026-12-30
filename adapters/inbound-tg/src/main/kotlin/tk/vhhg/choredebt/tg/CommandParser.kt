@@ -3,9 +3,7 @@ package tk.vhhg.choredebt.tg
 import org.springframework.stereotype.Component
 import org.telegram.telegrambots.meta.api.objects.Update
 import tk.vhhg.choredebt.model.ChoreRules
-import java.math.BigDecimal
-import java.math.RoundingMode
-
+import tk.vhhg.choredebt.model.MoneyRules
 
 /**
  * Turns a Telegram [Update] into a [Command], or `null` if it is not one.
@@ -23,22 +21,17 @@ import java.math.RoundingMode
  * - `/each` with optional users, amount, and optional reason
  *
  * Any other text is a split message: consecutive `#username` tokens,
- * then an amount, then an optional reason. Amounts use comma decimals,
- * `+` sums, and integer cents. Sender `userName` is required;
- * updates without a username are ignored.
+ * then an amount, then an optional reason. Amounts follow [MoneyRules.parse].
+ * A sender without a Telegram `userName` gets an empty
+ * [username][Command.username] and is recognized by user id.
  *
  */
 @Component
 class CommandParser {
-    companion object {
-        /** Multiplier from major currency units to integer cents. */
-        const val CENTS_IN_UNIT = 100
-    }
-
     /**
      * Parse a Telegram update into a [Command].
      *
-     * Returns `null` for `null` updates, missing username/chat,
+     * Returns `null` for `null` updates, missing sender/chat,
      * unknown slash commands, split text without `#` mentions, or
      * amounts that cannot be parsed.
      *
@@ -50,9 +43,10 @@ class CommandParser {
         val callback = update?.callbackQuery
         if (callback != null) {
             val data = callback.data ?: return null
-            val username = callback.from?.userName ?: return null
+            val sender = callback.from ?: return null
+            val username = sender.userName.orEmpty()
             val chatId = callback.message?.chatId ?: return null
-            val telegramUserId = callback.from?.id
+            val telegramUserId: Long? = sender.id
             return when {
                 data.startsWith("check_") ->
                     CheckChoreCommand(username, chatId, data.removePrefix("check_").toLongOrNull(), telegramUserId)
@@ -63,9 +57,10 @@ class CommandParser {
         }
         val message = update?.message ?: return null
         val text = message.text?.trim() ?: return null
-        val username = message.from?.userName ?: return null
+        val sender = message.from ?: return null
+        val username = sender.userName.orEmpty()
         val chatId = message.chatId
-        val telegramUserId = message.from?.id
+        val telegramUserId: Long? = sender.id
 
         if (text.startsWith("/")) {
             return parseSlashCommand(text, username, chatId, telegramUserId)
@@ -181,25 +176,10 @@ class CommandParser {
         if (tokens.isEmpty()) return null
 
         val amountToken = tokens[0]
-        val amount = parseAmount(amountToken) ?: return null
+        val amount = MoneyRules.parse(amountToken) ?: return null
 
         val reason = tokens.drop(1).joinToString(" ")
 
         return amount to reason
     }
-
-    private fun parseAmount(value: String): Long? {
-	return try {
-            value.split('+')
-		.sumOf { part ->
-                    BigDecimal(part.trim().replace(',', '.'))
-			.setScale(2, RoundingMode.HALF_UP)
-			.multiply(BigDecimal(CENTS_IN_UNIT))
-			.longValueExact()
-		}
-	} catch (_: NumberFormatException) {
-            null
-	}
-    }
-
 }

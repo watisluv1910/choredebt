@@ -12,6 +12,7 @@ import tk.vhhg.choredebt.model.Person
 import tk.vhhg.choredebt.model.PersonId
 import tk.vhhg.choredebt.service.GetGroupService
 import tk.vhhg.choredebt.service.chore.CompleteChoreEventsService
+import tk.vhhg.choredebt.service.chore.GetGroupChoreSettingsService
 import tk.vhhg.choredebt.service.chore.GetOpenChoresService
 import tk.vhhg.choredebt.service.chore.LinkTelegramIdentityService
 import tk.vhhg.choredebt.service.chore.RenameChoreService
@@ -54,17 +55,21 @@ class CommandHandler(
     private val setPersonActiveForChoresService: SetPersonActiveForChoresService? = null,
     private val renameChoreService: RenameChoreService? = null,
     private val linkTelegramIdentityService: LinkTelegramIdentityService? = null,
+    private val getGroupChoreSettingsService: GetGroupChoreSettingsService? = null,
 ) {
     private val log = KotlinLogging.logger {}
     /**
      * Handle one command and return a reply to send, if any.
      *
+     * A failed command is logged and answered with a short apology, so the
+     * sender is never left without a reply.
+     *
      * Notable rules:
      *
      * - [EachCommand] with empty obligors uses every group member.
-     * - [SplitCommand] with obligors `listOf("all")` uses every
-     *   group member; otherwise usernames are resolved via
-     *   [PersonIdResolver.resolve].
+     * - Obligors `listOf("all")` also mean every group member; other
+     *   usernames are resolved via [PersonIdResolver.resolve], and one
+     *   unknown name rejects the whole command.
      * - [TakeChoreCommand] without `eventId` lists open chores
      *   with `take_` buttons instead of taking.
      * - [CheckChoreCommand] without `eventId` returns a usage
@@ -79,6 +84,9 @@ class CommandHandler(
     fun handleCommand(command: Command): SendMessage? {
         try {
             return handleCommandBody(command)
+        } catch (error: Exception) {
+            log.error(AppMarkers.TELEGRAM, error) { "tg command failed ${command::class.simpleName}" }
+            return SendMessage(command.chatId.toString(), "Не удалось выполнить команду. Попробуйте позже")
         } finally {
             LogContext.clear()
         }
@@ -89,7 +97,7 @@ class CommandHandler(
         if (command is StartCommand) {
             val linked = command.linkCode?.let { code ->
                 val uid = command.telegramUserId ?: return@let false
-                linkTelegramIdentityService?.invoke(code, uid, command.username) != null
+                linkTelegramIdentityService?.invoke(code, uid, command.username.ifBlank { null }) != null
             }
             if (linked == false) {
                 log.warn(AppMarkers.TELEGRAM) { "telegram bind failed userId=${command.telegramUserId}" }
@@ -126,26 +134,18 @@ class CommandHandler(
             is BalanceCommand -> formatter.balance(chatId, getBalance(personId))
             is CancelCommand -> formatter.cancel(chatId, cancelDebtTransaction(personId))
             is EachCommand -> {
-                val obligors = if (command.obligors.isEmpty()) {
-                    getGroupService(personId).map(Person::id)
-                } else {
-                    command.obligors.map(personIdResolver::resolve)
-                }
-                val transaction = eachOwe(personId, obligors, command.amount, command.reason)
+                val transaction = resolveObligors(personId, command.obligors)
+                    ?.let { eachOwe(personId, it, command.amount, command.reason) }
                 if (transaction != null) formatter.each(chatId, transaction)
                 else SendMessage(chatId.toString(), "Неверно указаны участники транзакции")
             }
             is SplitCommand -> {
-                val obligors = if (command.obligors == listOf("all")) {
-                    getGroupService(personId).map { it.id }
-                } else {
-                    command.obligors.map(personIdResolver::resolve)
-                }
-                val transaction = splitDebt(personId, obligors, command.amount, command.reason)
+                val transaction = resolveObligors(personId, command.obligors)
+                    ?.let { splitDebt(personId, it, command.amount, command.reason) }
                 if (transaction != null) formatter.split(chatId, transaction)
                 else SendMessage(chatId.toString(), "Неверно указаны участники транзакции")
             }
-            is HistoryCommand -> formatter.history(chatId, getHistory(personId, command.days))
+            is HistoryCommand -> formatter.history(chatId, getHistory(personId, command.days), zoneOf(personId))
             is ListChoresCommand -> listChores(personId, chatId, checkButtons = true)
             is CheckChoreCommand -> complete(personId, chatId, command.eventId)
             is TakeChoreCommand -> take(personId, chatId, command.eventId)
@@ -173,9 +173,19 @@ class CommandHandler(
         }
     }
 
+    private fun resolveObligors(personId: PersonId, mentions: List<String>): List<PersonId>? {
+        if (mentions.isEmpty() || mentions == listOf("all")) {
+            return getGroupService(personId).map(Person::id)
+        }
+        return mentions.map { personIdResolver.resolve(it) ?: return null }
+    }
+
+    private fun zoneOf(personId: PersonId): ZoneId =
+        getGroupChoreSettingsService?.invoke(personId)?.zoneId ?: ZoneId.of("Europe/Moscow")
+
     private fun listChores(personId: PersonId, chatId: Long, checkButtons: Boolean): SendMessage {
         val items = getOpenChoresService?.invoke(personId).orEmpty()
-        val text = ChoreReminderFormatter.todoMessage(items, ZoneId.of("Europe/Moscow"))
+        val text = ChoreReminderFormatter.todoMessage(items, zoneOf(personId))
             ?: "Нет дел, требующих выполнения."
         val msg = SendMessage(chatId.toString(), text)
         if (items.isNotEmpty()) {

@@ -3,10 +3,10 @@ package tk.vhhg.choredebt.tg
 /**
  * Parsed Telegram update bound to a chat and sender.
  *
- * `username` is the Telegram `userName` (no leading `@`).
- * `telegramUserId` is set when the update includes the sender id.
+ * `username` is the Telegram `userName` (no leading `@`), or empty when the
+ * sender has none. `telegramUserId` identifies the sender.
  *
- * @param username Telegram username used as a fallback identity.
+ * @param username Telegram username stored when the account is linked.
  * @param chatId chat to reply in.
  * @param telegramUserId numeric Telegram user id, or `null`.
  */

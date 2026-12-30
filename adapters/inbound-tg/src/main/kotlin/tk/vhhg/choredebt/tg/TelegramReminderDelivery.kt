@@ -38,7 +38,9 @@ class TelegramReminderDelivery(
         }
         fun send(chatId: Long, text: String?) {
             if (text.isNullOrBlank()) return
-            runCatching { sender.execute(SendMessage(chatId.toString(), text)) }
+            runCatching {
+                SendMessage(chatId.toString(), text).splitByLength().forEach { sender.execute(it) }
+            }
                 .onSuccess {
                     log.info(AppMarkers.TELEGRAM) { "reminder delivered chat=$chatId" }
                 }

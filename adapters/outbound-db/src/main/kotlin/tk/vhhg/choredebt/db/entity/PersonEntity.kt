@@ -53,10 +53,10 @@ class PersonEntity(
     val username: String,
 
     @Column(name = "telegram_user_id")
-    val telegramUserId: Long? = null,
+    var telegramUserId: Long? = null,
 
     @Column(name = "telegram_username")
-    val telegramUsername: String? = null,
+    var telegramUsername: String? = null,
 
     @Column(name = "chores_active", nullable = false)
     var choresActive: Boolean = true,

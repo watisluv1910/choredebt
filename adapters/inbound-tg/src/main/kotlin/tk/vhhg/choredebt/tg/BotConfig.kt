@@ -5,7 +5,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties
 /**
  * Telegram bot settings bound from `bot.*`.
  *
- * [BotBeans] is registered only when `bot.token` is present.
+ * [BotBeans] is registered only when `bot.token` is not blank.
  * An HTTP proxy is applied when `proxyHost` is non-null
  * (see [TelegramBot]).
  *

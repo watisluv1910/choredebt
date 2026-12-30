@@ -26,23 +26,23 @@ class PersonIdResolver @Autowired constructor(
     constructor(id: Map<String, Int>) : this(ResolveTelegramPersonService(StaticTelegramIdentity(id)))
 
     /**
-     * Resolve a Telegram username to a person, or throw if unknown.
+     * Resolve a mentioned username to a person.
      *
-     * @param username Telegram `userName` without `@`.
+     * @param username Telegram or app username without `@`.
      *
-     * @return matching [PersonId].
-     *
-     * @throws IllegalStateException when the username is not linked.
+     * @return matching [PersonId], or `null` when nobody has this username.
      */
-    fun resolve(username: String): PersonId =
-        resolveTelegram(null, username) ?: error("unknown user $username")
+    fun resolve(username: String): PersonId? =
+        resolveTelegram(null, username)
 
     /**
-     * Resolve a command sender: Telegram user id first, then username.
+     * Resolve a command sender by Telegram user id.
+     *
+     * The username is used only by tests that build commands without an id.
      *
      * @param command parsed command carrying identity fields.
      *
-     * @return person id, or `null` when neither id nor username is linked.
+     * @return person id, or `null` when the sender is not linked.
      */
     fun resolve(command: Command): PersonId? =
         resolveTelegram(command.telegramUserId, command.username)

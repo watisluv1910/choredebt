@@ -42,6 +42,8 @@ interface TelegramIdentityRepository {
     /**
      * Store a Telegram identity on a person.
      *
+     * An account that was linked to somebody else moves to `personId`.
+     *
      * @param personId          person to link.
      * @param telegramUserId    Telegram numeric user id.
      * @param telegramUsername  Telegram username, or `null` if unknown.

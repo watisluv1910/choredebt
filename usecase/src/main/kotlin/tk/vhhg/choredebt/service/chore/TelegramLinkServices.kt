@@ -109,22 +109,22 @@ class ResolveTelegramPersonService(
     private val log = KotlinLogging.logger {}
 
     /**
-     * Resolve a person by Telegram user id, falling back to username.
+     * Resolve a person by Telegram user id, or by username when no id is known.
      *
-     * A non-null `telegramUserId` is tried first. Username lookup strips a leading
-     * `@` and ignores blank values.
+     * A non-null `telegramUserId` decides alone: a username can be released and claimed by
+     * somebody else, so it never identifies a sender. Username lookup serves mentions; it
+     * strips a leading `@` and ignores blank values.
      *
      * @param telegramUserId   Telegram numeric user id, if known.
      * @param telegramUsername Telegram username, with or without `@`.
      *
-     * @return the matching person, or `null` if neither identity is linked.
+     * @return the matching person, or `null` if the identity is not linked.
      */
     operator fun invoke(telegramUserId: Long?, telegramUsername: String?): PersonId? {
         if (telegramUserId != null) {
-            telegramIdentityRepository.findByTelegramUserId(telegramUserId)?.let {
-                log.debug(AppMarkers.TELEGRAM) { "resolved telegram user=$telegramUserId person=${it.value}" }
-                return it
-            }
+            val personId = telegramIdentityRepository.findByTelegramUserId(telegramUserId)
+            log.debug(AppMarkers.TELEGRAM) { "resolved telegram user=$telegramUserId person=${personId?.value}" }
+            return personId
         }
 
         val username = telegramUsername?.removePrefix("@")?.takeIf { it.isNotBlank() } ?: return null

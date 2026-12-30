@@ -48,7 +48,7 @@ class TelegramIdentityRepositoryImpl(
      */
     override fun findByTelegramUsername(username: String): PersonId? {
         val normalized = username.removePrefix("@")
-        return personJpaRepository.findByTelegramUsername(normalized)?.id?.let(::PersonId)
+        return personJpaRepository.findFirstByTelegramUsernameIgnoreCaseOrderByIdDesc(normalized)?.id?.let(::PersonId)
             ?: personJpaRepository.findByUsername(normalized)?.id?.let(::PersonId)
     }
 
@@ -66,7 +66,8 @@ class TelegramIdentityRepositoryImpl(
      * Persist Telegram identity on an existing person.
      *
      * No-op when `personId` is unknown. A leading `@` is stripped
-     * from `telegramUsername`.
+     * from `telegramUsername`. An account that was linked to somebody else is
+     * released first: `telegram_user_id` is unique.
      *
      * @param personId          person to update.
      * @param telegramUserId    Telegram `user.id`.
@@ -75,19 +76,15 @@ class TelegramIdentityRepositoryImpl(
     @Transactional
     override fun link(personId: PersonId, telegramUserId: Long, telegramUsername: String?) {
         val person = personJpaRepository.findById(personId.value).getOrNull() ?: return
-        personJpaRepository.save(
-            PersonEntity(
-                id = person.id,
-                name = person.name,
-                dative = person.dative,
-                passwordHash = person.passwordHash,
-                groupId = person.groupId,
-                gender = person.gender,
-                username = person.username,
-                telegramUserId = telegramUserId,
-                telegramUsername = telegramUsername?.removePrefix("@"),
-            )
-        )
+        val previous = personJpaRepository.findByTelegramUserId(telegramUserId)
+        if (previous != null && previous.id != person.id) {
+            previous.telegramUserId = null
+            previous.telegramUsername = null
+            personJpaRepository.saveAndFlush(previous)
+        }
+        person.telegramUserId = telegramUserId
+        person.telegramUsername = telegramUsername?.removePrefix("@")
+        personJpaRepository.save(person)
     }
 
     /**

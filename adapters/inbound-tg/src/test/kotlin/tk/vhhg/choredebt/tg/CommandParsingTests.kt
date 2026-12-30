@@ -194,6 +194,24 @@ class CommandParsingTests {
     }
 
     @Test
+    fun testSenderWithoutUsernameIsKept() {
+        val update = buildUpdate("/balance")
+        update.message.from = User().apply { id = 42L }
+
+        val cmd = parser.parse(update)
+
+        assertTrue(cmd is BalanceCommand)
+        assertEquals("", cmd.username)
+        assertEquals(42L, cmd.telegramUserId)
+    }
+
+    @Test
+    fun testAmountThatOverflowsIsIgnored() {
+        assertNull(parser.parse(buildUpdate("#person1 99999999999999999999")))
+        assertNull(parser.parse(buildUpdate("#person1 1e30")))
+    }
+
+    @Test
     fun testInvalidAmount() {
         val cmd = parser.parse(buildUpdate("#person1 abc"))
 
