@@ -167,7 +167,9 @@ class AuthPageController(
         request: HttpServletRequest,
         response: HttpServletResponse,
     ): String {
-        if (user != null) return "redirect:${auth.takeNext(request, response)}"
+        if (user != null) {
+            return "redirect:${next?.takeIf(auth::isNextAllowed) ?: auth.takeNext(request, response)}"
+        }
         next?.let { auth.writeNext(response, it) }
         val login = browserLogin.begin(appProperties.url(CALLBACK_PATH), registration)
         auth.writeLogin(response, login)

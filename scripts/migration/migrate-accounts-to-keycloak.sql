@@ -81,4 +81,12 @@ select count(*) filter (where identity_subject is not null) as linked,
        count(*) filter (where identity_subject is null)     as not_linked
 from persons
 where username <> '';
+
+select exists (select 1 from legacy_accounts) as unlinked \gset
+\if :unlinked
+\echo 'Keycloak already had these usernames. Delete the accounts in its console and repeat:'
+select id, username, name
+from legacy_accounts
+order by id;
+\endif
 \endif

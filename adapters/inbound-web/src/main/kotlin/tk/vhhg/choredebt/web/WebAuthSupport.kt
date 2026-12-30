@@ -101,16 +101,26 @@ class WebAuthSupport(
     }
 
     /**
-     * Remember the page to open after login.
+     * Tell whether a page may be opened after login.
      *
      * Only pages of the app and invitations are accepted, so the login cannot
-     * be used to send somebody to another site.
+     * be used to send somebody to another site. Spring would take braces for
+     * template variables of a redirect.
+     *
+     * @param page path with an optional query.
+     *
+     * @return `true` for an acceptable page.
+     */
+    fun isNextAllowed(page: String): Boolean = NEXT_PREFIXES.any(page::startsWith) && '{' !in page
+
+    /**
+     * Remember the page to open after login, if it is [acceptable][isNextAllowed].
      *
      * @param response HTTP response.
      * @param page path with an optional query.
      */
     fun writeNext(response: HttpServletResponse, page: String) {
-        if (NEXT_PREFIXES.none(page::startsWith)) return
+        if (!isNextAllowed(page)) return
         val value = Base64.getUrlEncoder().withoutPadding().encodeToString(page.toByteArray())
         response.addCookie(newCookie(NEXT, value, maxAge = LOGIN_MAX_AGE))
     }
@@ -127,7 +137,7 @@ class WebAuthSupport(
         val value = cookie(request, NEXT) ?: return HOME
         response.addCookie(newCookie(NEXT, "", maxAge = 0))
         return runCatching { String(Base64.getUrlDecoder().decode(value)) }.getOrNull()
-            ?.takeIf { page -> NEXT_PREFIXES.any(page::startsWith) }
+            ?.takeIf(::isNextAllowed)
             ?: HOME
     }
 

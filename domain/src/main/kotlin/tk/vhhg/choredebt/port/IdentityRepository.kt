@@ -22,6 +22,15 @@ interface IdentityRepository {
     fun findPerson(subject: String): Person?
 
     /**
+     * Tell whether a person already has a username.
+     *
+     * @param username login name, compared without case.
+     *
+     * @return `true` for linked people and for those who have not been migrated yet.
+     */
+    fun existsByUsername(username: String): Boolean
+
+    /**
      * Create a person for an account in a new group.
      *
      * Concurrent calls for one account return the same person.

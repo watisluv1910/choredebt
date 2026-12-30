@@ -82,7 +82,7 @@ internal class KeycloakAuthRepository(
      * not fit, or the outcome of the first sign-in.
      */
     override fun complete(code: String, redirectUri: String, login: BrowserLogin): AuthResult =
-        request("code exchange", AuthResult.Unavailable, { AuthResult.LoginExpired }) {
+        request("code exchange", AuthResult.Unavailable, ::grantRefusal) {
             val response = client.tokens(
                 "authorization_code",
                 "code" to code,
@@ -119,6 +119,9 @@ internal class KeycloakAuthRepository(
     /**
      * Create an account through the Admin API, then sign in.
      *
+     * The name of a person who has not been migrated to Keycloak yet is refused
+     * before anything is created: the new account would block the migration.
+     *
      * @param username new login; must match [UsernameRules].
      * @param password plaintext password checked by the realm's policy.
      *
@@ -126,6 +129,7 @@ internal class KeycloakAuthRepository(
      */
     override fun register(username: String, password: String): AuthResult {
         if (!UsernameRules.isValid(username)) return AuthResult.InvalidUsername
+        if (identityRepository.existsByUsername(username)) return AuthResult.UsernameTaken
 
         val refusal = request<AuthResult?>("registration", AuthResult.Unavailable, ::registrationRefusal) {
             client.createUser(username, password)
@@ -151,10 +155,10 @@ internal class KeycloakAuthRepository(
      *
      * @param refreshToken token issued earlier; Keycloak accepts it until the session ends.
      *
-     * @return new `(access, refresh)` pair, or [AuthResult.LoginExpired] once Keycloak refuses the token.
+     * @return new `(access, refresh)` pair, or [AuthResult.LoginExpired] once the session is over.
      */
     override fun refresh(refreshToken: String): AuthResult =
-        request("refresh", AuthResult.Unavailable, { AuthResult.LoginExpired }) {
+        request("refresh", AuthResult.Unavailable, ::grantRefusal) {
             client.tokens("refresh_token", "refresh_token" to refreshToken).pair()
                 ?.let { AuthResult.Success(it) }
                 ?: AuthResult.LoginExpired
@@ -186,16 +190,35 @@ internal class KeycloakAuthRepository(
         return identity.username to person.id
     }
 
+    /**
+     * Find or create the person behind an account.
+     *
+     * The Keycloak session of a refused account is ended, otherwise the browser
+     * would return to it silently and could never offer another one.
+     */
     private fun signIn(identity: Identity, response: TokenResponse): AuthResult {
         val tokens = response.pair() ?: return AuthResult.Unavailable
-        signInService(identity) ?: return AuthResult.UsernameTaken
+        if (signInService(identity) == null) {
+            logout(tokens.second)
+            return AuthResult.UsernameTaken
+        }
         return AuthResult.Success(tokens)
     }
 
     private fun TokenResponse.pair(): Pair<String, String>? = refreshToken?.let { accessToken to it }
 
-    private fun loginRefusal(rejection: KeycloakRejection): AuthResult =
-        if ("Invalid user credentials" in rejection.error) AuthResult.PasswordIncorrect else AuthResult.AccountRestricted
+    /**
+     * Tell a finished session from a refusal that has nothing to do with it, such
+     * as a wrong client secret or too many requests.
+     */
+    private fun grantRefusal(rejection: KeycloakRejection): AuthResult =
+        if (rejection.error.startsWith("invalid_grant")) AuthResult.LoginExpired else AuthResult.Unavailable
+
+    private fun loginRefusal(rejection: KeycloakRejection): AuthResult = when {
+        !rejection.error.startsWith("invalid_grant") -> AuthResult.Unavailable
+        "Invalid user credentials" in rejection.error -> AuthResult.PasswordIncorrect
+        else -> AuthResult.AccountRestricted
+    }
 
     private fun registrationRefusal(rejection: KeycloakRejection): AuthResult = when {
         rejection.status == HTTP_CONFLICT -> AuthResult.UsernameTaken

@@ -35,6 +35,16 @@ class IdentityRepositoryImpl(
         personJpaRepository.findByIdentitySubject(subject)?.toPerson()
 
     /**
+     * Look the username up in `persons` ignoring case.
+     *
+     * @param username login name.
+     *
+     * @return `true` when a row has it.
+     */
+    override fun existsByUsername(username: String): Boolean =
+        personJpaRepository.existsByUsernameIgnoreCase(username)
+
+    /**
      * Insert a person in a fresh group id from [PersonJpaRepository.findNextGroupId].
      *
      * @param identity verified account.

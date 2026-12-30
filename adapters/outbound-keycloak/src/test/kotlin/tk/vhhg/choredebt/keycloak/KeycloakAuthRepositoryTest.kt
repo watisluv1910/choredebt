@@ -157,6 +157,10 @@ class KeycloakAuthRepositoryTest {
             assertEquals(expected, auth.register("newbie", "secret-pass"))
         }
         assertEquals(AuthResult.InvalidUsername, auth.register("-bad", "secret-pass"))
+        people.reserved += "legacy"
+        keycloak.requests.clear()
+        assertEquals(AuthResult.UsernameTaken, auth.register("legacy", "secret-pass"))
+        assertTrue(keycloak.requests.isEmpty(), "nothing is created for a person who waits for the migration")
         assertTrue(keycloak.tokenRequests("password").isEmpty())
     }
 
@@ -180,10 +184,26 @@ class KeycloakAuthRepositoryTest {
         assertEquals(AuthResult.Success("new-access" to "new-refresh"), auth.refresh("old"))
         keycloak.answers["/token"] = 400 to """{"error":"invalid_grant","error_description":"Session not active"}"""
         assertEquals(AuthResult.LoginExpired, auth.refresh("old"))
+        keycloak.answers["/token"] = 401 to """{"error":"invalid_client","error_description":"Invalid client credentials"}"""
+        assertEquals(AuthResult.Unavailable, auth.refresh("old"))
+        assertEquals(AuthResult.Unavailable, auth.login("alice", "secret-pass"))
+        keycloak.answers["/token"] = 429 to ""
+        assertEquals(AuthResult.Unavailable, auth.refresh("old"))
         keycloak.answers["/token"] = 503 to "{}"
         assertEquals(AuthResult.Unavailable, auth.refresh("old"))
         keycloak.close()
         assertEquals(AuthResult.Unavailable, auth.refresh("old"))
+    }
+
+    @Test
+    fun refusedAccountDoesNotStaySignedIn() {
+        people.reserved += "alice"
+        keycloak.answerTokens(refreshToken = "refused")
+        keycloak.answers["/logout"] = 204 to ""
+
+        assertEquals(AuthResult.UsernameTaken, auth.login("alice", "secret-pass"))
+
+        assertEquals("refused", keycloak.requests.single { it.path.endsWith("/logout") }.form["refresh_token"])
     }
 
     @Test
@@ -232,6 +252,8 @@ private class FakeIdentityRepository : IdentityRepository {
     private val bySubject = mutableMapOf<String, Person>()
 
     override fun findPerson(subject: String): Person? = bySubject[subject]
+
+    override fun existsByUsername(username: String) = username in reserved
 
     override fun createPerson(identity: Identity): Person? {
         if (identity.username in reserved) return null
