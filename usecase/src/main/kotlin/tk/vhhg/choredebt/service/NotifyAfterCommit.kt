@@ -3,9 +3,9 @@ package tk.vhhg.choredebt.service
 import org.springframework.transaction.support.TransactionSynchronization
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import tk.vhhg.choredebt.model.GroupId
-import tk.vhhg.choredebt.port.GroupCodeChangedPort
 import tk.vhhg.choredebt.port.GroupChoresChangedPort
 import tk.vhhg.choredebt.port.GroupDebtsChangedPort
+import tk.vhhg.choredebt.port.GroupMembersChangedPort
 
 /**
  * Invoke [GroupDebtsChangedPort.onGroupDebtsChanged] only after a successful commit.
@@ -54,7 +54,7 @@ internal fun notifyGroupChoresChanged(port: GroupChoresChangedPort, groupId: Gro
 }
 
 /**
- * Invoke [GroupCodeChangedPort.onGroupCodeChanged] only after a successful commit.
+ * Invoke [GroupMembersChangedPort.onGroupMembersChanged] only after a successful commit.
  *
  * When Spring transaction synchronization is active, the listener is registered with
  * [TransactionSynchronizationManager] and runs in `afterCommit`.
@@ -62,21 +62,21 @@ internal fun notifyGroupChoresChanged(port: GroupChoresChangedPort, groupId: Gro
  * active, so the port is invoked immediately.
  *
  * @param port             live-update listener to notify.
- * @param groupId          group whose join code changed.
+ * @param groupId          group whose members or invitation changed.
  * @param refreshSplitter  whether clients should also refresh the split-debt widget.
  */
-internal fun notifyGroupCodeChanged(
-    port: GroupCodeChangedPort,
+internal fun notifyGroupMembersChanged(
+    port: GroupMembersChangedPort,
     groupId: GroupId,
     refreshSplitter: Boolean,
 ) {
     if (TransactionSynchronizationManager.isSynchronizationActive()) {
         TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
             override fun afterCommit() {
-                port.onGroupCodeChanged(groupId, refreshSplitter)
+                port.onGroupMembersChanged(groupId, refreshSplitter)
             }
         })
     } else {
-        port.onGroupCodeChanged(groupId, refreshSplitter)
+        port.onGroupMembersChanged(groupId, refreshSplitter)
     }
 }

@@ -1,5 +1,7 @@
 package tk.vhhg.choredebt
 
+import org.hamcrest.Matchers.containsString
+import org.hamcrest.Matchers.startsWith
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
@@ -9,7 +11,9 @@ import org.springframework.test.context.TestPropertySource
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import tk.vhhg.choredebt.testsupport.PostgresIntegrationTest
@@ -57,9 +61,28 @@ class ApplicationSmokeTest(
     }
 
     @Test
-    fun publicAuthPagesRender() {
-        mockMvc.perform(get("/register")).andExpect(status().isOk)
-        mockMvc.perform(get("/restore")).andExpect(status().isOk)
+    fun loginAndRegistrationOpenKeycloak() {
+        mapOf("/login" to "code_challenge_method=S256", "/register" to "prompt=create").forEach { (path, parameter) ->
+            mockMvc.perform(get(path))
+                .andExpect(status().is3xxRedirection)
+                .andExpect(header().string("Location", startsWith("$KEYCLOAK/protocol/openid-connect/auth?")))
+                .andExpect(header().string("Location", containsString(parameter)))
+                .andExpect(cookie().httpOnly("LOGIN_STATE", true))
+        }
+    }
+
+    @Test
+    fun callbackWithoutStartedLoginIsRejected() {
+        mockMvc.perform(get("/login/callback").param("code", "stolen").param("state", "guess"))
+            .andExpect(redirectedUrl("/?error=expired"))
+            .andExpect(cookie().doesNotExist("ACCESS_TOKEN"))
+    }
+
+    @Test
+    fun unknownInvitationRenders() {
+        mockMvc.perform(get("/invite/unknown"))
+            .andExpect(status().isOk)
+            .andExpect(content().string(containsString("Приглашение больше не действует")))
     }
 
     @Test
@@ -72,5 +95,9 @@ class ApplicationSmokeTest(
     fun authLoginWithoutBodyIsRejected() {
         mockMvc.perform(post("/auth/login"))
             .andExpect(status().is4xxClientError)
+    }
+
+    private companion object {
+        const val KEYCLOAK = "http://localhost:8180/realms/choredebt"
     }
 }

@@ -24,7 +24,7 @@ import tk.vhhg.choredebt.port.AuthRepository
 import tk.vhhg.choredebt.port.DebtRepository
 import tk.vhhg.choredebt.port.PersonRepository
 import tk.vhhg.choredebt.port.ThemeRepository
-import tk.vhhg.choredebt.service.GetGroupPasswordService
+import tk.vhhg.choredebt.service.AppProperties
 import tk.vhhg.choredebt.service.GetGroupService
 import tk.vhhg.choredebt.service.GetThemesService
 import tk.vhhg.choredebt.service.debt.GetBalanceService
@@ -54,8 +54,9 @@ class DivSseControllerTest {
         getGroupService = GetGroupService(personRepo),
         getLatestHistoryTransactionService = GetLatestHistoryTransactionService(debtRepo),
         getHistoryTransactionService = GetHistoryTransactionService(debtRepo),
-        getGroupPasswordService = GetGroupPasswordService(personRepo),
+        issueGroupInvitationService = fakeInvitations(personRepo),
         getThemesService = emptyThemes(),
+        appProperties = AppProperties("https://home.example.com"),
     )
 
     private inner class Harness {
@@ -209,8 +210,7 @@ private open class FakeSsePersonRepository : PersonRepository {
     var people: List<Person> = emptyList()
     override fun getPeopleInGroup(groupId: GroupId): List<Person> = people
     override fun get(personId: PersonId): Person? = person
-    override fun add(person: Person, passwordHash: String): PersonId = person.id
-    override fun getGroupPassword(personId: PersonId): String? = null
+    override fun add(person: Person): PersonId = person.id
 }
 
 private class FakeSseDebtRepository(
@@ -274,9 +274,9 @@ private class FakeSseDebtRepository(
 
 private class FakeSseAuthRepository(private val user: Pair<String, PersonId>?) : AuthRepository {
     override fun login(username: String, password: String): AuthResult = error("")
-    override fun register(username: String, password: String, groupPassword: String?): AuthResult = error("")
-    override fun restorePassword(username: String, newPassword: String, groupPassword: String): AuthResult =
-        error("")
-    override fun refresh(refreshToken: String): Pair<String, String>? = null
+    override fun register(username: String, password: String): AuthResult = error("")
+    override fun requestPasswordReset(username: String) = error("")
+    override fun logout(refreshToken: String) = error("")
+    override fun refresh(refreshToken: String): AuthResult = error("")
     override fun extractUsernameAndPersonId(token: String): Pair<String, PersonId>? = user
 }

@@ -1,6 +1,5 @@
 package tk.vhhg.choredebt.web
 
-import tk.vhhg.choredebt.model.AuthResult
 import tk.vhhg.choredebt.model.Balance
 import tk.vhhg.choredebt.model.DebtOperation
 import tk.vhhg.choredebt.model.Gender
@@ -9,30 +8,12 @@ import tk.vhhg.choredebt.model.HistoryTransaction
 import tk.vhhg.choredebt.model.OperationType
 import tk.vhhg.choredebt.model.Person
 import tk.vhhg.choredebt.model.PersonId
-import tk.vhhg.choredebt.port.AuthRepository
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZonedDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
-
-class WebAuthAndAmountTest {
-    @Test
-    fun loginStoresTokensOnSuccess() {
-        val repo = object : AuthRepository {
-            override fun login(username: String, password: String) =
-                AuthResult.Success("a" to "r")
-            override fun register(username: String, password: String, groupPassword: String?) = error("x")
-            override fun restorePassword(username: String, newPassword: String, groupPassword: String) = error("x")
-            override fun refresh(refreshToken: String) = null
-            override fun extractUsernameAndPersonId(token: String) = "ann" to PersonId(1)
-        }
-        val result = repo.login("ann", "pw")
-        assertEquals("a", result.tokens.first)
-        assertEquals("r", result.tokens.second)
-    }
-}
 
 class WebFormatsTest {
     private val alice = Person(

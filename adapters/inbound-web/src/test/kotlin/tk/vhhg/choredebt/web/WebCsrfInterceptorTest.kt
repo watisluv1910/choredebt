@@ -19,7 +19,7 @@ class WebCsrfInterceptorTest {
 
     @Test
     fun postWithoutCsrfIsForbidden() {
-        val request = MockHttpServletRequest("POST", "/login")
+        val request = MockHttpServletRequest("POST", "/logout")
         val response = MockHttpServletResponse()
         assertFalse(interceptor.preHandle(request, response, Any()))
         assertEquals(403, response.status)
@@ -87,6 +87,50 @@ class WebCsrfInterceptorTest {
     }
 
     @Test
+    fun redirectsCarryNoModelValues() {
+        val request = MockHttpServletRequest("POST", "/app/profile/name")
+        val page = ModelAndView("redirect:/app/profile")
+        interceptor.postHandle(request, MockHttpServletResponse(), Any(), page)
+        assertTrue(page.model.isEmpty(), page.model.toString())
+    }
+
+    @Test
+    fun invitationIsPublicButJoiningIsNot() {
+        val look = MockHttpServletRequest("GET", "/invite/token")
+        assertTrue(interceptor.preHandle(look, MockHttpServletResponse(), Any()))
+
+        val join = MockHttpServletRequest("POST", "/invite/token")
+        join.setCookies(Cookie(WebAuthSupport.CSRF, "token"))
+        join.addHeader("X-XSRF-TOKEN", "token")
+        assertFalse(interceptor.preHandle(join, MockHttpServletResponse(), Any()))
+    }
+
+    @Test
+    fun requestedPageIsOpenedAfterLogin() {
+        val request = MockHttpServletRequest("GET", "/app/history")
+        request.queryString = "participant=1,2"
+        request.addHeader("Accept", "text/html,application/xhtml+xml")
+        val response = MockHttpServletResponse()
+        assertFalse(interceptor.preHandle(request, response, Any()))
+
+        val next = MockHttpServletRequest("GET", "/login/callback")
+        next.setCookies(response.getCookie(WebAuthSupport.NEXT)!!)
+        assertEquals("/app/history?participant=1,2", auth.takeNext(next, MockHttpServletResponse()))
+    }
+
+    @Test
+    fun loginCannotLeadToAnotherSite() {
+        listOf("https://evil.example.com", "//evil.example.com", "/logout", "app/debts").forEach { page ->
+            val response = MockHttpServletResponse()
+            auth.writeNext(response, page)
+            assertNull(response.getCookie(WebAuthSupport.NEXT), page)
+        }
+        val forged = MockHttpServletRequest("GET", "/login/callback")
+        forged.setCookies(Cookie(WebAuthSupport.NEXT, "aHR0cHM6Ly9ldmlsLmV4YW1wbGUuY29t"))
+        assertEquals(WebAuthSupport.HOME, auth.takeNext(forged, MockHttpServletResponse()))
+    }
+
+    @Test
     fun privatePagesAreNotCached() {
         val request = MockHttpServletRequest("GET", "/")
         val response = MockHttpServletResponse()
@@ -98,10 +142,10 @@ class WebCsrfInterceptorTest {
 
 private object NullAuthRepository : AuthRepository {
     override fun login(username: String, password: String) = AuthResult.PasswordIncorrect
-    override fun register(username: String, password: String, groupPassword: String?) = AuthResult.PasswordIncorrect
-    override fun restorePassword(username: String, newPassword: String, groupPassword: String) =
-        AuthResult.PasswordIncorrect
-    override fun refresh(refreshToken: String) = null
+    override fun register(username: String, password: String) = AuthResult.PasswordIncorrect
+    override fun requestPasswordReset(username: String) = Unit
+    override fun refresh(refreshToken: String) = AuthResult.LoginExpired
+    override fun logout(refreshToken: String) = Unit
     override fun extractUsernameAndPersonId(token: String) =
         if (token == "access") "ann" to PersonId(1) else null
 }

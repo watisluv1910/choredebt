@@ -124,9 +124,9 @@ tasks.register("ensureDotEnv") {
     }
 }
 
-tasks.register<Exec>("startLocalPostgres") {
+tasks.register<Exec>("startLocalServices") {
     group = "application"
-    description = "Start Postgres for the local profile"
+    description = "Start Postgres and Keycloak for the local profile"
     dependsOn("ensureLocalEnv", "ensureDotEnv")
     commandLine("docker", "compose")
     doFirst {
@@ -134,7 +134,6 @@ tasks.register<Exec>("startLocalPostgres") {
         setOf("DOCKER_HOST", "DOCKER_CONFIG").forEach { key ->
             fileEnv[key]?.takeIf { it.isNotBlank() }?.let { environment(key, it) }
         }
-        environment("AUTH_JWT_SECRET", "local-compose-validation-only")
         val docker = fileEnv["DOCKER"] ?: "docker"
         val dockerFile = File(docker)
         if (dockerFile.isAbsolute) {
@@ -146,7 +145,7 @@ tasks.register<Exec>("startLocalPostgres") {
             docker, "compose",
             "-p", "choredebt-local",
             "--env-file", ".env.local",
-            "up", "-d", "postgres",
+            "up", "-d", "postgres", "keycloak",
         )
     }
 }
@@ -197,8 +196,8 @@ val localJavaLauncher = javaToolchains.launcherFor {
 
 tasks.register("local") {
     group = "application"
-    description = "Start local Postgres, then one web process and one worker process"
-    dependsOn("startLocalPostgres", ":web:writeLocalClasspath", ":worker:writeLocalClasspath")
+    description = "Start local Postgres and Keycloak, then one web process and one worker process"
+    dependsOn("startLocalServices", ":web:writeLocalClasspath", ":worker:writeLocalClasspath")
     outputs.upToDateWhen { false }
     notCompatibleWithConfigurationCache("Starts long-running web and worker processes")
     doLast {

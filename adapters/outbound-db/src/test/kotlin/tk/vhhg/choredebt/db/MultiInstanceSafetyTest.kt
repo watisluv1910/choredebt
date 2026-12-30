@@ -39,7 +39,6 @@ import kotlin.test.assertTrue
 
 @Import(
     DebtRepositoryImpl::class,
-    GroupPasswordRepositoryImpl::class,
     PersonRepositoryImpl::class,
     ChoreRepositoryImpl::class,
     ChoreEventRepositoryImpl::class,
@@ -104,6 +103,64 @@ class MultiInstanceSafetyTest(
     }
 
     @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    fun takeOverWaitsForCompletionAndSeesIt() {
+        val tx = TransactionTemplate(txManager).apply {
+            propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRES_NEW
+        }
+        val groupId = GroupId(9_003)
+        val people = (1..2).map { index ->
+            personRepo.add(
+                Person(
+                    PersonId(0),
+                    "race-$index",
+                    groupId,
+                    dative = "race-$index",
+                    username = "race-$index-${System.nanoTime()}",
+                ),
+            )
+        }
+        val chore = choreRepo.create(
+            Chore(
+                id = ChoreId(0),
+                groupId = groupId,
+                code = "race",
+                name = "Race",
+                schedule = ChoreSchedule.interval(Duration.ofDays(7)),
+            ),
+        )
+        val event = eventRepo.insert(
+            tk.vhhg.choredebt.model.ChoreEvent(
+                id = tk.vhhg.choredebt.model.ChoreEventId(0),
+                choreId = chore.id,
+                groupId = groupId,
+                assignedPersonId = people[0],
+                assignedAt = java.time.Instant.parse("2026-01-01T00:00:00Z"),
+            ),
+        )
+        val completed = CountDownLatch(1)
+        val completion = thread {
+            tx.execute {
+                val open = eventRepo.lock(event.id)!!
+                completed.countDown()
+                Thread.sleep(300)
+                eventRepo.update(
+                    open.copy(completedAt = java.time.Instant.parse("2026-01-02T00:00:00Z"), completedBy = people[0]),
+                )
+            }
+        }
+        assertTrue(completed.await(10, TimeUnit.SECONDS))
+
+        val taken = tx.execute {
+            tk.vhhg.choredebt.service.chore.TakeChoreEventService(eventRepo, personRepo)(people[1], event.id)
+        }
+        completion.join()
+
+        assertNull(taken)
+        assertEquals(people[0], eventRepo.find(event.id)?.completedBy)
+    }
+
+    @Test
     fun penaltyLedgerClaimsOnce() {
         val groupId = GroupId(9_002)
         val personId = personRepo.add(
@@ -114,7 +171,6 @@ class MultiInstanceSafetyTest(
                 dative = "ledger",
                 username = "ledger-${System.nanoTime()}",
             ),
-            "",
         )
         val chore = choreRepo.create(
             Chore(

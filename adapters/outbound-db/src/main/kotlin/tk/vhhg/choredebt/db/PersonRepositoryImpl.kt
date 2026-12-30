@@ -3,25 +3,22 @@ package tk.vhhg.choredebt.db
 import org.springframework.stereotype.Repository
 import tk.vhhg.choredebt.db.entity.PersonEntity
 import tk.vhhg.choredebt.db.entity.toPerson
-import tk.vhhg.choredebt.model.GroupCodeGenerator
+import tk.vhhg.choredebt.model.Gender
 import tk.vhhg.choredebt.model.GroupId
 import tk.vhhg.choredebt.model.Person
 import tk.vhhg.choredebt.model.PersonId
-import tk.vhhg.choredebt.port.GroupPasswordRepository
 import tk.vhhg.choredebt.port.PersonRepository
 import kotlin.jvm.optionals.getOrNull
 
 /**
  * JPA implementation of [PersonRepository].
  *
- * Maps [Person] to `persons`. Group join codes are read (and lazily
- * created) through [GroupPasswordRepository].
+ * Maps [Person] to `persons`.
  *
  */
 @Repository
 class PersonRepositoryImpl(
     private val personJpaRepository: PersonJpaRepository,
-    private val groupPasswordRepository: GroupPasswordRepository,
 ) : PersonRepository {
 
     /**
@@ -46,20 +43,18 @@ class PersonRepositoryImpl(
         personJpaRepository.findById(personId.value).getOrNull()?.toPerson()
 
     /**
-     * Insert a person with a precomputed password hash.
+     * Insert a person without an account at the identity provider.
      *
-     * @param person       profile fields to store (`id` is generated).
-     * @param passwordHash value written to `pwd_hash`.
+     * @param person profile fields to store (`id` is generated).
      *
      * @return generated [PersonId].
      */
-    override fun add(person: Person, passwordHash: String): PersonId {
+    override fun add(person: Person): PersonId {
         return personJpaRepository.save(PersonEntity(
             name = person.name,
             groupId = person.groupId.value,
             gender = person.gender.bool,
             dative = person.dative,
-            passwordHash = passwordHash,
             username = person.username,
             choresActive = person.choresActive,
         )).id.let(::PersonId)
@@ -73,18 +68,36 @@ class PersonRepositoryImpl(
     }
 
     /**
-     * Join code for the person's group, creating one if the group has none yet.
+     * Store name, dative form, and gender.
      *
-     * @param personId member whose `group_id` is used.
+     * @param personId primary key.
+     * @param name     `persons.name`.
+     * @param dative   `persons.dative`.
+     * @param gender   mapped to the nullable `persons.gender`.
      *
-     * @return plaintext group password, or `null` if the person does not exist.
+     * @return `false` if the person does not exist.
      */
-    override fun getGroupPassword(personId: PersonId): String? {
-        val person = personJpaRepository.findById(personId.value).getOrNull() ?: return null
-        val groupId = GroupId(person.groupId)
-        groupPasswordRepository.findByGroupId(groupId)?.let { return it }
-        val newPwd = GroupCodeGenerator.generate(exclude = groupPasswordRepository.allPasswords())
-        groupPasswordRepository.insert(groupId, newPwd)
-        return newPwd
+    override fun updateProfile(personId: PersonId, name: String, dative: String, gender: Gender): Boolean {
+        val person = personJpaRepository.findById(personId.value).getOrNull() ?: return false
+        person.name = name
+        person.dative = dative
+        person.gender = gender.bool
+        personJpaRepository.save(person)
+        return true
+    }
+
+    /**
+     * Change `persons.group_id`.
+     *
+     * @param personId primary key.
+     * @param groupId  group to join.
+     *
+     * @return `false` if the person does not exist.
+     */
+    override fun moveToGroup(personId: PersonId, groupId: GroupId): Boolean {
+        val person = personJpaRepository.findById(personId.value).getOrNull() ?: return false
+        person.groupId = groupId.value
+        personJpaRepository.save(person)
+        return true
     }
 }

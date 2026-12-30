@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/shell :: head}">
+  <title>ChoreDebt</title>
+</head>
+<body>
+<main class="page-shell">
+  <header th:replace="~{fragments/shell :: guest-header('Приглашение')}"></header>
+  <section class="panel auth-panel">
+    <div class="panel-header">
+      <div class="panel-heading">
+        <h2 class="panel-title"><span class="panel-icon" aria-hidden="true">🏠</span>Общий дом</h2>
+        <p class="panel-description" th:if="${inviter != null}">Долги и домашние дела будут общими с этой группой</p>
+      </div>
+    </div>
+    <div class="panel-body">
+      <th:block th:if="${inviter == null}">
+        <div class="empty-state">
+          <span aria-hidden="true">⌛</span>
+          Приглашение больше не действует. Попросите новую ссылку
+        </div>
+        <div class="auth-actions">
+          <a class="primary-button" href="/">На главную</a>
+        </div>
+      </th:block>
+      <th:block th:if="${inviter != null}">
+        <p class="error" role="alert" th:if="${groupNotEmpty}">
+          В вашей группе есть другие люди. Перейти можно только из группы, где вы один: иначе потеряются общие долги
+        </p>
+        <p class="invite-text"><strong th:text="${inviter.name}">Имя</strong> приглашает вас в свою группу</p>
+        <div class="auth-actions" th:if="${currentUser == null}">
+          <a class="primary-button" th:href="@{/login(next=${page})}">Войти и присоединиться</a>
+          <a class="secondary" th:href="@{/register(next=${page})}">Создать аккаунт</a>
+        </div>
+        <form class="auth-actions" method="post" th:action="${page}" th:if="${currentUser != null}">
+          <input type="hidden" name="_csrf" th:value="${csrfToken}">
+          <button class="primary-button" type="submit">Присоединиться</button>
+          <a class="secondary" href="/app/debts">Не сейчас</a>
+        </form>
+      </th:block>
+    </div>
+  </section>
+</main>
+<th:block th:replace="~{fragments/shell :: theme}"></th:block>
+</body>
+</html>

@@ -28,7 +28,6 @@ import kotlin.test.assertTrue
 
 @Import(
     DebtRepositoryImpl::class,
-    GroupPasswordRepositoryImpl::class,
     PersonRepositoryImpl::class,
     ChoreRepositoryImpl::class,
     ChoreEventRepositoryImpl::class,
@@ -45,8 +44,8 @@ class ChoreRepositoryTest(
 ) : PostgresDataJpaTest() {
     @Test
     fun createChoreAssignAndComplete() {
-        val a = personRepo.add(person("ann"), "")
-        val b = personRepo.add(person("bob"), "")
+        val a = personRepo.add(person("ann"))
+        val b = personRepo.add(person("bob"))
         val chore = choreRepo.create(
             Chore(
                 id = ChoreId(0),
@@ -71,7 +70,7 @@ class ChoreRepositoryTest(
 
     @Test
     fun uniqueCodePerGroup() {
-        personRepo.add(person("ann"), "")
+        personRepo.add(person("ann"))
         choreRepo.create(
             Chore(ChoreId(0), GroupId(1), "bath", "Ванная", ChoreSchedule.interval(Duration.ofDays(1)))
         )
@@ -102,7 +101,7 @@ class ChoreRepositoryTest(
 
     @Test
     fun resumingParticipationRestoresOnlyPausedRows() {
-        val ann = personRepo.add(person("ann"), "")
+        val ann = personRepo.add(person("ann"))
         val own = choreRepo.create(chore("own"))
         val foreign = choreRepo.create(chore("foreign"))
         choreRepo.replaceResponsibilities(own.id, listOf(ChoreResponsibility(own.id, ann, active = true)))
@@ -120,7 +119,7 @@ class ChoreRepositoryTest(
 
     @Test
     fun openEventCanBeDroppedAndLatestAssignmentIsFound() {
-        val ann = personRepo.add(person("ann"), "")
+        val ann = personRepo.add(person("ann"))
         val chore = choreRepo.create(chore("bath"))
         assertNull(eventRepo.latestEventAt(chore.id))
         val done = eventRepo.insert(event(chore, ann, "2026-01-01T00:00:00Z"))
@@ -139,8 +138,8 @@ class ChoreRepositoryTest(
 
     @Test
     fun linkingTelegramKeepsParticipationAndMovesTheAccount() {
-        val ann = personRepo.add(person("ann"), "")
-        val bob = personRepo.add(person("bob"), "")
+        val ann = personRepo.add(person("ann"))
+        val bob = personRepo.add(person("bob"))
         personRepo.setChoresActive(ann, false)
 
         telegramRepo.link(bob, 42L, "@family")

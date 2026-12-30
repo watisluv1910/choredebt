@@ -27,7 +27,10 @@ class SseLiveUpdateHandler(
                 div.onGroupDebtsChanged(message.groupId)
             }
             LiveUpdateMessage.Kind.CHORES -> web.onGroupChoresChanged(message.groupId)
-            LiveUpdateMessage.Kind.CODE -> div.onGroupCodeChanged(message.groupId, message.refreshSplitter)
+            LiveUpdateMessage.Kind.MEMBERS -> {
+                web.onGroupMembersChanged(message.groupId)
+                div.onGroupMembersChanged(message.groupId, message.refreshSplitter)
+            }
         }
     }
 }

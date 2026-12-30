@@ -1,12 +1,12 @@
 /*
  * Live refresh over GET /app/events.
  *
- * An event names what changed: "debts" or "chores". Elements marked with
+ * An event names what changed: "debts", "chores", or "members". Elements marked with
  * data-live="<name>" are fetched again and replaced one by one, so a form that
  * is being filled in, an open dialog, and one-time notices stay untouched.
  */
 (function () {
-    const KINDS = ["debts", "chores"];
+    const KINDS = ["debts", "chores", "members"];
     const SETTLE_MS = 150;
     const RETRY_MS = 3000;
     const MAX_RETRY_MS = 60000;

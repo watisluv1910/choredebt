@@ -20,7 +20,7 @@ import tk.vhhg.choredebt.port.AuthRepository
 import tk.vhhg.choredebt.port.DebtRepository
 import tk.vhhg.choredebt.port.PersonRepository
 import tk.vhhg.choredebt.port.ThemeRepository
-import tk.vhhg.choredebt.service.GetGroupPasswordService
+import tk.vhhg.choredebt.service.AppProperties
 import tk.vhhg.choredebt.service.GetGroupService
 import tk.vhhg.choredebt.service.GetThemesService
 import tk.vhhg.choredebt.service.debt.GetBalanceService
@@ -41,10 +41,11 @@ class DivControllerPatchTest {
             getGroupService = GetGroupService(personRepo),
             getLatestHistoryTransactionService = GetLatestHistoryTransactionService(debtRepo),
             getHistoryTransactionService = GetHistoryTransactionService(debtRepo),
-            getGroupPasswordService = GetGroupPasswordService(personRepo),
+            issueGroupInvitationService = fakeInvitations(personRepo),
             getThemesService = GetThemesService(object : ThemeRepository {
                 override fun findAll(): List<Theme> = emptyList()
             }),
+            appProperties = AppProperties(),
         )
         return DivController(
             authRepository = auth,
@@ -54,11 +55,11 @@ class DivControllerPatchTest {
     }
 
     @Test
-    fun restoreSuccessReturnsSetTokensPatch() {
+    fun loginSuccessReturnsSetTokensPatch() {
         val auth = RecordingPatchAuthRepository(
-            restoreResult = AuthResult.Success("access-1" to "refresh-1"),
+            loginResult = AuthResult.Success("access-1" to "refresh-1"),
         )
-        val json = controller(auth).patch(null, "lr/lr/s/username/alice/password/secret/grp/CODE1", "1.0")
+        val json = controller(auth).patch(null, "lr/lr/l/username/alice/password/secret", "1.0")
         val root = mapper.readTree(json)
         val actions = root.path("patch").path("on_applied_actions")
         assertTrue(actions.isArray && actions.size() > 0)
@@ -66,36 +67,30 @@ class DivControllerPatchTest {
         assertTrue(url.contains("choredebt://set-tokens"))
         assertTrue(url.contains("access=access-1"))
         assertTrue(url.contains("refresh=refresh-1"))
-        assertEquals(RecordingPatchAuthRepository.Op.RESTORE, auth.lastOp)
+        assertEquals("login alice secret", auth.lastCall)
     }
 
     @Test
-    fun restoreBadCodeReturnsNotifyPatch() {
-        val auth = RecordingPatchAuthRepository(restoreResult = AuthResult.GroupCodeIncorrect)
-        val json = controller(auth).patch(null, "lr/lr/s/username/alice/password/secret/grp/BAD", "1.0")
-        val url = mapper.readTree(json).path("patch").path("on_applied_actions")[0].path("url").asString()
-        assertTrue(url.contains("choredebt://notify"))
-        assertTrue(url.contains(Res.group_code_incorrect_auth.ru))
-    }
-
-    @Test
-    fun invalidUsernameReturnsNotifyPatch() {
-        val auth = RecordingPatchAuthRepository(registerResult = AuthResult.InvalidUsername)
-        val json = controller(auth).patch(null, "lr/lr/r/username/-bad/password/secret/grp/JOIN1", "1.0")
-        val url = mapper.readTree(json).path("patch").path("on_applied_actions")[0].path("url").asString()
-        assertTrue(url.contains("choredebt://notify"))
-        assertTrue(url.contains(Res.invalid_username.ru))
-    }
-
-    @Test
-    fun restoreRequiresGroupCode() {
+    fun restoreMailsLetterAndNeedsNoCode() {
         val auth = RecordingPatchAuthRepository()
-        val ex = assertFailsWith<ResponseStatusException> {
-            controller(auth).patch(null, "lr/lr/s/username/alice/password/secret/grp/", "1.0")
+        val json = controller(auth).patch(null, "lr/lr/s/username/alice", "1.0")
+        assertEquals("choredebt://notify?message=${Res.password_reset_sent.ru}", notifyUrl(json))
+        assertEquals("reset alice", auth.lastCall)
+    }
+
+    @Test
+    fun failuresAreExplained() {
+        val messages = mapOf(
+            AuthResult.InvalidUsername to Res.invalid_username.ru,
+            AuthResult.UsernameTaken to Res.username_taken.ru,
+            AuthResult.PasswordTooWeak to Res.password_too_weak.ru,
+            AuthResult.Unavailable to Res.login_unavailable.ru,
+        )
+        for ((result, message) in messages) {
+            val json = controller(RecordingPatchAuthRepository(registerResult = result))
+                .patch(null, "lr/lr/r/username/bob/password/secret", "1.0")
+            assertEquals("choredebt://notify?message=$message", notifyUrl(json))
         }
-        assertEquals(HttpStatus.BAD_REQUEST, ex.statusCode)
-        assertEquals("null grp", ex.reason)
-        assertEquals(null, auth.lastOp)
     }
 
     @Test
@@ -103,46 +98,64 @@ class DivControllerPatchTest {
         val auth = RecordingPatchAuthRepository(
             registerResult = AuthResult.Success("a" to "r"),
         )
-        controller(auth).patch(null, "lr/lr/r/username/newbie/password/secret/grp/JOIN1", "1.0")
-        assertEquals(RecordingPatchAuthRepository.Op.REGISTER, auth.lastOp)
+        controller(auth).patch(null, "lr/lr/r/username/newbie/password/secret", "1.0")
+        assertEquals("register newbie secret", auth.lastCall)
     }
 
     @Test
-    fun loginStillUsesLoginPath() {
-        val auth = RecordingPatchAuthRepository(
-            loginResult = AuthResult.Success("a" to "r"),
-        )
-        controller(auth).patch(null, "lr/lr/l/username/alice/password/secret", "1.0")
-        assertEquals(RecordingPatchAuthRepository.Op.LOGIN, auth.lastOp)
+    fun valuesThatLookLikeKeysStayValues() {
+        val auth = RecordingPatchAuthRepository()
+        controller(auth).patch(null, "lr/lr/l/username/password/password/username", "1.0")
+        assertEquals("login password username", auth.lastCall)
     }
+
+    @Test
+    fun passwordIsRequired() {
+        val auth = RecordingPatchAuthRepository()
+        val ex = assertFailsWith<ResponseStatusException> {
+            controller(auth).patch(null, "lr/lr/l/username/alice", "1.0")
+        }
+        assertEquals(HttpStatus.BAD_REQUEST, ex.statusCode)
+        assertEquals("null password", ex.reason)
+        assertEquals(null, auth.lastCall)
+    }
+
+    @Test
+    fun authCardAsksForNoCode() {
+        val json = controller(RecordingPatchAuthRepository()).authDiv("1.0")
+        assertTrue(json.contains("lr/lr/r/username/"), json)
+        assertTrue(json.contains("lr/lr/s/username/"), json)
+        assertTrue(!json.contains("grp"), json)
+    }
+
+    private fun notifyUrl(json: String): String =
+        mapper.readTree(json).path("patch").path("on_applied_actions")[0].path("url").asString()
 }
 
 private class RecordingPatchAuthRepository(
-    var loginResult: AuthResult = AuthResult.PasswordIncorrect,
-    var registerResult: AuthResult = AuthResult.UsernameTaken,
-    var restoreResult: AuthResult = AuthResult.GroupCodeIncorrect,
+    private val loginResult: AuthResult = AuthResult.PasswordIncorrect,
+    private val registerResult: AuthResult = AuthResult.UsernameTaken,
 ) : AuthRepository {
 
-    enum class Op { LOGIN, REGISTER, RESTORE }
-
-    var lastOp: Op? = null
+    var lastCall: String? = null
 
     override fun login(username: String, password: String): AuthResult {
-        lastOp = Op.LOGIN
+        lastCall = "login $username $password"
         return loginResult
     }
 
-    override fun register(username: String, password: String, groupPassword: String?): AuthResult {
-        lastOp = Op.REGISTER
+    override fun register(username: String, password: String): AuthResult {
+        lastCall = "register $username $password"
         return registerResult
     }
 
-    override fun restorePassword(username: String, newPassword: String, groupPassword: String): AuthResult {
-        lastOp = Op.RESTORE
-        return restoreResult
+    override fun requestPasswordReset(username: String) {
+        lastCall = "reset $username"
     }
 
-    override fun refresh(refreshToken: String): Pair<String, String>? = error("not used")
+    override fun refresh(refreshToken: String): AuthResult = error("not used")
+
+    override fun logout(refreshToken: String) = error("not used")
 
     override fun extractUsernameAndPersonId(token: String): Pair<String, PersonId>? = error("not used")
 }
@@ -150,8 +163,7 @@ private class RecordingPatchAuthRepository(
 private class PatchPersonRepository : PersonRepository {
     override fun getPeopleInGroup(groupId: GroupId): List<Person> = emptyList()
     override fun get(personId: PersonId): Person? = null
-    override fun add(person: Person, passwordHash: String): PersonId = error("not used")
-    override fun getGroupPassword(personId: PersonId): String? = null
+    override fun add(person: Person): PersonId = error("not used")
 }
 
 private class PatchDebtRepository : DebtRepository {

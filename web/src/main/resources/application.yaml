@@ -8,12 +8,16 @@ logging:
   level:
     root: WARN
     tk.vhhg.choredebt: INFO
-auth:
-  issuer: choredebt
-  jwtSecret: B6+nRaNlEEEu37P3oc6tmHNINIjbaQH0
-  accessTokenExpiration: 300
-  refreshTokenExpiration: 1200
+app:
+  public-url: ${APP_PUBLIC_URL:http://localhost:8080}
+keycloak:
+  public-url: ${KEYCLOAK_PUBLIC_URL:http://localhost:8180}
+  internal-url: ${KEYCLOAK_INTERNAL_URL:}
+  realm: ${KEYCLOAK_REALM:choredebt}
+  client-id: ${KEYCLOAK_CLIENT_ID:choredebt}
+  client-secret: ${KEYCLOAK_CLIENT_SECRET:}
 web:
   secure-cookies: false
+  telegram-bot: ${TELEGRAM_BOT_USERNAME:}
 chore:
   legacy-punish-http: false

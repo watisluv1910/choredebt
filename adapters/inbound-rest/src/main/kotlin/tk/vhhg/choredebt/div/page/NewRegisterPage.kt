@@ -3,7 +3,6 @@ package tk.vhhg.choredebt.div.page
 import divkit.dsl.scope.DivScope
 import divkit.dsl.*
 import divkit.dsl.core.expression
-import tk.vhhg.choredebt.div.DefaultColors
 import tk.vhhg.choredebt.div.Res
 import tk.vhhg.choredebt.div.divUrl
 import tk.vhhg.choredebt.div.onPrimaryTextColor
@@ -41,7 +40,7 @@ fun DivScope.NewRegisterPage() = state(
 )
 
 /**
- * Register state: username, password, confirm, optional group code.
+ * Register state: username, password, confirm.
  *
  * Download URL uses `lr/lr/r/...`. Empty fields or mismatched passwords fire
  * `choredebt://notify`.
@@ -53,7 +52,7 @@ fun DivScope.regColumn() = column(
         function(
             name = "empty",
             returnType = boolean,
-            body = "@{len(trim(password)) == 0 || len(trim(username)) == 0 || already_use && len(trim(grp)) == 0}",
+            body = "@{len(trim(password)) == 0 || len(trim(username)) == 0}",
             arguments = listOf(
                 functionArgument(
                     name = "password",
@@ -61,14 +60,6 @@ fun DivScope.regColumn() = column(
                 ),
                 functionArgument(
                     name = "username",
-                    type = string,
-                ),
-                functionArgument(
-                    name = "already_use",
-                    type = boolean,
-                ),
-                functionArgument(
-                    name = "grp",
                     type = string,
                 ),
             )
@@ -81,14 +72,6 @@ fun DivScope.regColumn() = column(
         ),
         stringVariable(
             name = "password",
-            value = ""
-        ),
-        booleanVariable(
-            name = "already_use",
-            value = false,
-        ),
-        stringVariable(
-            name = "grp",
             value = ""
         ),
         stringVariable(
@@ -130,54 +113,6 @@ fun DivScope.regColumn() = column(
         ) + inputProps(
             keyboardType = password
         ),
-        text(
-            id = "do_already",
-            text = Res.my_friends_already_use.ru,
-            textAlignmentHorizontal = center,
-            width = matchParentSize(),
-
-            fontSize = 16,
-            border = border(
-                stroke = stroke(width = 2.0).evaluate(
-                    color = expression("@{already_use ? (secondary !: ${DefaultColors.SECONDARY}) : (primary !: ${DefaultColors.PRIMARY})}")
-                ),
-                cornerRadius = 16
-            ),
-            background = listOf(
-                solidBackground().evaluate(
-                    color = expression("@{already_use ? (primary !: ${DefaultColors.PRIMARY}) : (secondary !: ${DefaultColors.SECONDARY})}")
-                )
-            ),
-            paddings = edgeInsets(all = 8),
-            actions = listOf(
-                action(
-                    logId = "use_or_not",
-                    typed = actionSetVariable(
-                        variableName = "already_use",
-                        value = booleanValue().evaluate(
-                            value = expression("@{!already_use}"),
-                        )
-                    )
-                ),
-                action(
-                    logId = "clear_grp_pwd",
-                    typed = actionSetVariable(
-                        variableName = "grp",
-                        value = stringValue(value = "")
-                    )
-                ),
-            ),
-        ).evaluate(
-            textColor = expression("@{already_use ? (onPrimary !: ${DefaultColors.ON_PRIMARY}) : (onSecondary !: ${DefaultColors.ON_SECONDARY})}"),
-        ),
-        inputField(
-            id = "reg_grp_code",
-            textVariable = "grp",
-            hint = Res.group_code.ru,
-            fontSize = 24,
-        ).evaluate(
-            visibility = expression("@{already_use ? 'visible' : 'gone'}")
-        ),
         wideButton(
             text = Res.register.ru,
             actions = listOf(
@@ -185,21 +120,21 @@ fun DivScope.regColumn() = column(
                     logId = "conf",
                     url = divUrl("choredebt://notify?message=${Res.passwords_do_not_match.ru}")
                 ).evaluate(
-                    isEnabled = expression("@{!empty(password, username, already_use, grp) && password != confirm}")
+                    isEnabled = expression("@{!empty(password, username) && password != confirm}")
                 ),
                 action(
                     logId = "conf2",
                     url = divUrl("choredebt://notify?message=${Res.fields_can_not_be_empty.ru}")
                 ).evaluate(
-                    isEnabled = expression("@{empty(password, username, already_use, grp)}") // TODO: all other actions must include negation of this one
+                    isEnabled = expression("@{empty(password, username)}") // TODO: all other actions must include negation of this one
                 ),
                 action(
                     logId = "lr",
                     typed = actionDownload().evaluate(
-                        url = expression("lr/lr/r/username/@{encodeUri(trim(username))}/password/@{encodeUri(trim(password))}/grp/@{encodeUri(trim(grp))}"),
+                        url = expression("lr/lr/r/username/@{encodeUri(trim(username))}/password/@{encodeUri(trim(password))}"),
                     )
                 ).evaluate(
-                    isEnabled = expression("@{!empty(password, username, already_use, grp) && password == confirm}")
+                    isEnabled = expression("@{!empty(password, username) && password == confirm}")
                 )
 
             )
@@ -221,55 +156,17 @@ fun DivScope.regColumn() = column(
 )
 
 /**
- * Restore-password state: requires group code.
+ * Restore-password state: asks for a username and mails a reset link.
  *
- * Download URL uses `lr/lr/s/...`. Empty fields or mismatched passwords fire
- * `choredebt://notify`.
+ * Download URL uses `lr/lr/s/...`. An empty field fires `choredebt://notify`.
  *
  * @return column for state `restore`
  */
 fun DivScope.restorePassword() = column(
-    functions = listOf(
-        function(
-            name = "empty",
-            body = "@{len(trim(password)) == 0 || len(trim(username)) == 0 || len(trim(grp)) == 0}",
-            returnType = boolean,
-            arguments = listOf(
-                functionArgument(
-                    name = "password",
-                    type = string,
-                ),
-                functionArgument(
-                    name = "username",
-                    type = string,
-                ),
-                functionArgument(
-                    name = "grp",
-                    type = string,
-                ),
-            )
-        )
-    ),
     variables = listOf(
         stringVariable(
             name = "username",
             value = "",
-        ),
-        stringVariable(
-            name = "password",
-            value = "",
-        ),
-        booleanVariable(
-            name = "already_use",
-            value = false,
-        ),
-        stringVariable(
-            name = "grp",
-            value = ""
-        ),
-        stringVariable(
-            name = "confirm",
-            value = ""
         ),
     ),
     width = matchParentSize(),
@@ -290,51 +187,23 @@ fun DivScope.restorePassword() = column(
             hint = Res.username.ru,
             fontSize = 24,
         ),
-        inputField(
-            id = "reg_password",
-            textVariable = "password",
-            hint = Res.new_password.ru,
-            fontSize = 24,
-        ) + inputProps(
-            keyboardType = password
-        ),
-        inputField(
-            id = "reg_password_conf",
-            textVariable = "confirm",
-            hint = Res.confirm_password.ru,
-            fontSize = 24,
-        ) + inputProps(
-            keyboardType = password
-        ),
-        inputField(
-            id = "grp_pwd_field",
-            textVariable = "grp",
-            hint = Res.group_code.ru,
-            fontSize = 24,
-        ),
         wideButton(
-            text = Res.log_in.ru,
+            text = Res.send_reset_letter.ru,
             actions = listOf(
                 action(
                     logId = "lr",
                     typed = actionDownload().evaluate(
-                        url = expression("lr/lr/s/username/@{encodeUri(trim(username))}/password/@{encodeUri(trim(password))}/grp/@{encodeUri(trim(grp))}"),
+                        url = expression("lr/lr/s/username/@{encodeUri(trim(username))}"),
                     )
                 ).evaluate(
-                    isEnabled = expression("@{!empty(password, username, grp) && password == confirm}"),
+                    isEnabled = expression("@{len(trim(username)) != 0}"),
                 ),
                 action(
                     logId = "conf2",
                     url = divUrl("choredebt://notify?message=${Res.fields_can_not_be_empty.ru}")
                 ).evaluate(
-                    isEnabled = expression("@{empty(password, username, grp)}")
+                    isEnabled = expression("@{len(trim(username)) == 0}")
                 ),
-                action(
-                    logId = "lr_err",
-                    url = divUrl("choredebt://notify?message=${Res.passwords_do_not_match.ru}"),
-                ).evaluate(
-                    isEnabled = expression("@{!empty(password, username, grp) && password != confirm}"),
-                )
             )
         ),
         text(
@@ -383,18 +252,6 @@ fun DivScope.loginColumn() = column(
             name = "password",
             value = ""
         ),
-        booleanVariable(
-            name = "already_use",
-            value = false
-        ),
-        stringVariable(
-            name = "grp",
-            value = ""
-        ),
-        stringVariable(
-            name = "confirm",
-            value = ""
-        ),
     ),
     width = matchParentSize(),
     paddings = edgeInsets(all = 24),
@@ -439,7 +296,7 @@ fun DivScope.loginColumn() = column(
                 ),
                 action(
                     logId = "lr", typed = actionDownload().evaluate(
-                        url = expression("lr/lr/l/username/@{encodeUri(trim(username))}/password/@{encodeUri(trim(password))}/grp/@{encodeUri(trim(grp))}")
+                        url = expression("lr/lr/l/username/@{encodeUri(trim(username))}/password/@{encodeUri(trim(password))}")
                     )
                 ).evaluate(
                     isEnabled = expression("@{len(trim(password)) != 0 && len(trim(username)) != 0}")

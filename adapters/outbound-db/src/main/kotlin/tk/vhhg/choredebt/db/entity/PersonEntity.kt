@@ -12,10 +12,11 @@ import tk.vhhg.choredebt.model.toGender
  * JPA mapping of [Person] onto the `persons` table.
  *
  * One household member: display name, dative form, login `username`,
- * Argon2 `pwd_hash`, group membership, optional gender flag, and optional
- * Telegram identity. `chores_active` stores the person's assignment
- * participation preference. `toPerson()` does not copy password or
- * Telegram fields onto the domain type.
+ * account id at the identity provider, group membership, optional gender flag,
+ * and optional Telegram identity. `chores_active` stores the person's assignment
+ * participation preference. `toPerson()` does not copy account or
+ * Telegram fields onto the domain type. The legacy `pwd_hash` column is not
+ * mapped; it only feeds the one-time migration to the provider.
  *
  */
 @Entity
@@ -35,22 +36,22 @@ class PersonEntity(
     val id: Int = 0,
 
     @Column(name = "name", nullable = false)
-    val name: String,
+    var name: String,
 
     @Column(name = "dative", nullable = false)
-    val dative: String,
-
-    @Column(name = "pwd_hash", nullable = false)
-    val passwordHash: String,
+    var dative: String,
 
     @Column(name = "group_id", nullable = false)
-    val groupId: Int,
+    var groupId: Int,
 
     @Column(name = "gender")
-    val gender: Boolean? = null,
+    var gender: Boolean? = null,
 
     @Column(name = "username", nullable = false)
-    val username: String,
+    var username: String,
+
+    @Column(name = "identity_subject")
+    val identitySubject: String? = null,
 
     @Column(name = "telegram_user_id")
     var telegramUserId: Long? = null,
@@ -65,7 +66,7 @@ class PersonEntity(
 /**
  * Maps this row to [Person].
  *
- * @return domain person without password or Telegram fields.
+ * @return domain person without account or Telegram fields.
  */
 fun PersonEntity.toPerson() = Person(
     id = PersonId(id),

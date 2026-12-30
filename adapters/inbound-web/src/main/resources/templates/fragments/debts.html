@@ -39,7 +39,7 @@
         <label class="field"><span>Сумма</span><input name="amount" required inputmode="text" autocomplete="off"
                                                        placeholder="1200,50 или 300+450" th:value="${form.amount}"></label>
         <label class="field"><span>За что</span><input name="reason" maxlength="255" th:value="${form.reason}"></label>
-        <ul class="choice-list">
+        <ul class="choice-list" id="debts-members" data-live="members" data-live-src="/app/debts/fragment">
           <li th:each="m : ${members}">
             <label class="choice-card">
               <input type="checkbox" name="members" th:value="${T(tk.vhhg.choredebt.web.WebFormats).personId(m)}"

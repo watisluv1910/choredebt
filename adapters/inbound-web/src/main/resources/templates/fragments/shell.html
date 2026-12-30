@@ -97,6 +97,22 @@
         <span class="theme-icon" id="theme-icon" aria-hidden="true">☀</span>
     </button>
 </header>
+<div class="hero" th:fragment="guest-header(title)">
+    <div class="brand">
+        <div class="brand-mark" aria-hidden="true">✨</div>
+        <div>
+            <p class="eyebrow">Наш дом</p>
+            <h1 th:text="${title}">Вход</h1>
+            <p class="subtitle">Долги и домашние дела в одном месте.</p>
+        </div>
+    </div>
+    <div class="header-controls">
+        <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Переключить тему"
+                title="Переключить тему" hidden>
+            <span class="theme-icon" id="theme-icon" aria-hidden="true">☀</span>
+        </button>
+    </div>
+</div>
 <th:block th:fragment="theme">
     <script src="/js/theme.js"></script>
 </th:block>

@@ -6,7 +6,7 @@ package tk.vhhg.choredebt.model
  * Construction requires a non-blank `name`. Non-obvious fields:
  *
  * - `dative` – Russian dative form of the name, used in “owes X” copy.
- * - `username` – login identifier; must satisfy [UsernameRules] when registered.
+ * - `username` – login name at the identity provider; must satisfy [UsernameRules].
  * - `gender` – grammatical gender; defaults to [UNKNOWN][Gender.UNKNOWN].
  * - `choresActive` – whether this person may receive chore assignments.
  *

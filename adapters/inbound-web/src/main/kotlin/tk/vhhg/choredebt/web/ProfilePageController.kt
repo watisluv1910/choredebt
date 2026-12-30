@@ -5,9 +5,15 @@ import org.springframework.ui.Model
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestParam
-import tk.vhhg.choredebt.service.GetGroupPasswordService
+import tk.vhhg.choredebt.model.Gender
+import tk.vhhg.choredebt.port.BrowserLoginPort
+import tk.vhhg.choredebt.service.AppProperties
+import tk.vhhg.choredebt.service.GetGroupService
+import tk.vhhg.choredebt.service.IssueGroupInvitationService
+import tk.vhhg.choredebt.service.UpdatePersonProfileService
 import tk.vhhg.choredebt.service.chore.GetGroupChoreSettingsService
 import tk.vhhg.choredebt.service.chore.GetPersonChoreStatusesService
+import tk.vhhg.choredebt.service.chore.GetTelegramLinkStatusService
 import tk.vhhg.choredebt.service.chore.GroupChoreSettingsDraft
 import tk.vhhg.choredebt.service.chore.IssueTelegramLinkCodeService
 import tk.vhhg.choredebt.service.chore.SetPersonActiveForChoresService
@@ -16,9 +22,10 @@ import java.time.Clock
 import java.time.ZoneId
 
 /**
- * Browser profile page: group code, Telegram link code, and group chore settings.
+ * Browser profile page: name, group invitation, Telegram link, and group chore settings.
  *
- * Owns `GET /app/profile`, `POST /app/profile/telegram`,
+ * Owns `GET /app/profile`, `POST /app/profile/name`,
+ * `POST /app/profile/invitation`, `POST /app/profile/telegram`,
  * `POST /app/profile/chores-active`, `POST /app/profile/penalty-enabled`,
  * and `POST /app/profile/settings`.
  * Every `POST` redirects back to the page, so a reload never repeats it.
@@ -27,22 +34,28 @@ import java.time.ZoneId
  */
 @Controller
 class ProfilePageController(
-    private val getGroupPasswordService: GetGroupPasswordService,
+    private val getGroupService: GetGroupService,
+    private val updatePersonProfileService: UpdatePersonProfileService,
+    private val issueGroupInvitationService: IssueGroupInvitationService,
     private val issueTelegramLinkCodeService: IssueTelegramLinkCodeService,
+    private val getTelegramLinkStatusService: GetTelegramLinkStatusService,
     private val getGroupChoreSettingsService: GetGroupChoreSettingsService,
     private val updateGroupChoreSettingsService: UpdateGroupChoreSettingsService,
     private val getPersonChoreStatusesService: GetPersonChoreStatusesService,
     private val setPersonActiveForChoresService: SetPersonActiveForChoresService,
+    private val browserLogin: BrowserLoginPort,
+    private val appProperties: AppProperties,
+    private val webProperties: WebProperties,
     private val clock: Clock,
 ) {
     /**
      * Render the profile page for the signed-in user.
      *
-     * Serves `GET /app/profile` with the group code, current Telegram
-     * link code, and group chore settings.
+     * Serves `GET /app/profile` with the group and its invitation, the
+     * Telegram link, and group chore settings.
      *
      * @param user current browser user resolved by the interceptor.
-     * @param notice outcome of the previous form: `saved`, or `null`.
+     * @param notice outcome of the previous form: `saved`, `invalid-name`, or `null`.
      * @param model Thymeleaf model.
      *
      * @return template name `profile`.
@@ -52,6 +65,49 @@ class ProfilePageController(
         model.addAttribute("profileNotice", notice)
         fill(user, model)
         return "profile"
+    }
+
+    /**
+     * Save how the signed-in user is called in debts and reminders.
+     *
+     * Serves `POST /app/profile/name`.
+     *
+     * @param user current browser user.
+     * @param name display name.
+     * @param dative dative form; blank repeats the name.
+     * @param gender [Gender] constant; anything else means unknown.
+     *
+     * @return redirect to `/app/profile`.
+     */
+    @PostMapping("/app/profile/name")
+    fun name(
+        user: WebUser,
+        @RequestParam name: String,
+        @RequestParam(required = false) dative: String?,
+        @RequestParam(required = false) gender: String?,
+    ): String {
+        val saved = updatePersonProfileService(
+            user.personId,
+            name,
+            dative.orEmpty(),
+            Gender.entries.firstOrNull { it.name == gender } ?: Gender.UNKNOWN,
+        )
+        return "redirect:/app/profile?notice=${if (saved) "saved" else "invalid-name"}"
+    }
+
+    /**
+     * Replace the group's invitation link and return to the profile page.
+     *
+     * Serves `POST /app/profile/invitation`. The previous link stops working.
+     *
+     * @param user current browser user.
+     *
+     * @return redirect to `/app/profile`.
+     */
+    @PostMapping("/app/profile/invitation")
+    fun refreshInvitation(user: WebUser): String {
+        issueGroupInvitationService(user.personId)
+        return "redirect:/app/profile"
     }
 
     /**
@@ -150,8 +206,21 @@ class ProfilePageController(
     }
 
     private fun fill(user: WebUser, model: Model) {
-        model.addAttribute("groupCode", getGroupPasswordService(user.personId))
-        model.addAttribute("telegramCode", issueTelegramLinkCodeService.current(user.personId))
+        val members = getGroupService(user.personId)
+        model.addAttribute("me", members.first { it.id == user.personId })
+        model.addAttribute("members", members)
+        model.addAttribute(
+            "invitationUrl",
+            issueGroupInvitationService.current(user.personId)?.let { appProperties.invitationUrl(it.token) },
+        )
+        model.addAttribute("accountUrl", browserLogin.accountUrl())
+        val telegramCode = issueTelegramLinkCodeService.current(user.personId)
+        model.addAttribute("telegramCode", telegramCode)
+        model.addAttribute("telegramLinked", getTelegramLinkStatusService(user.personId))
+        model.addAttribute(
+            "telegramUrl",
+            webProperties.telegramBot.ifBlank { null }?.let { "https://t.me/$it?start=$telegramCode" },
+        )
         val settings = getGroupChoreSettingsService(user.personId)
         model.addAttribute("settings", settings)
         model.addAttribute(

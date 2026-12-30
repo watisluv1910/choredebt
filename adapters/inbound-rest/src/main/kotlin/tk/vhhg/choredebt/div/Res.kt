@@ -17,12 +17,23 @@ object Res {
         "Имя%20пользователя%20содержит%20запрещённые%20символы",
         "Username%20contains%20illegal%20characters",
     )
-    val username_does_not_exist_auth = Translation("Неверное%20имя%20пользователя", "Incorrect%20username")
-    val group_code_incorrect_auth = Translation("Неверный%20код%20группы", "Incorrect%20group%20code")
-    val password_incorrect = Translation("Неверный%20пароль", "Password%20incorrect")
+    val password_incorrect = Translation("Неверное%20имя%20пользователя%20или%20пароль", "Incorrect%20username%20or%20password")
+    val password_too_weak = Translation("Слишком%20простой%20пароль", "Password%20is%20too%20weak")
+    val account_restricted = Translation(
+        "Войдите%20через%20браузер,%20чтобы%20завершить%20настройку%20аккаунта",
+        "Sign%20in%20with%20a%20browser%20to%20finish%20account%20setup",
+    )
+    val login_unavailable = Translation(
+        "Сервис%20входа%20недоступен,%20попробуйте%20позже",
+        "Login%20is%20unavailable,%20try%20later",
+    )
+    val password_reset_sent = Translation(
+        "Если%20к%20аккаунту%20привязана%20почта,%20письмо%20уже%20отправлено",
+        "If%20the%20account%20has%20an%20email,%20the%20letter%20is%20on%20its%20way",
+    )
     val forgot_password = Translation("Забыли пароль? Восстановить", "Forgot password? Restore")
     val passwords_do_not_match = Translation("Пароли%20не%20совпадают", "Passwords%20do%20not%20match")
-    val new_password = Translation("Новый пароль", "New password")
+    val send_reset_letter = Translation("Отправить письмо", "Send the letter")
     val password_restoration = Translation("Восстановление пароля", "Restore password")
     val how_much = Translation("сколько", "amount")
     val reason = Translation("за что", "reason")
@@ -33,15 +44,13 @@ object Res {
     val submit = Translation("Готово", "Submit")
     val logout = Translation("Выйти", "Log out")
     val theme = Translation("Темы", "Themes")
-    val group_code_on_profile = Translation("Одноразовый код подключения", "Disposable connection code")
+    val invitation_link = Translation("Ссылка-приглашение в группу", "Group invitation link")
     val your_username = Translation("Ваше имя пользователя", "Your username")
-    val my_friends_already_use = Translation("Мои друзья уже пользуются приложением", "My friends already use this app")
     val log_in = Translation("Войти", "Log in")
     val dont_have_an_account = Translation("Нет аккаунта? Зарегистрироваться", "Don't have an account? Register")
     val login = Translation("Вход", "Log in")
     val already_have_an_account = Translation("Уже есть аккаунт? Войти", "Already have an account? Log in")
     val register = Translation("Зарегистрироваться", "Register")
-    val group_code = Translation("Код подключения", "Connection code")
     val confirm_password = Translation("Повторите пароль", "Confirm password")
     val password = Translation("Пароль", "password")
     val username = Translation("Имя пользователя", "Username")

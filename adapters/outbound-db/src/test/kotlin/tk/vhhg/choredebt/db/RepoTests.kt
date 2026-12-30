@@ -17,7 +17,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
-@Import(DebtRepositoryImpl::class, GroupPasswordRepositoryImpl::class, PersonRepositoryImpl::class)
+@Import(DebtRepositoryImpl::class, PersonRepositoryImpl::class)
 @Suppress("SpringJavaInjectionPointsAutowiringInspection")
 class RepoTests(
     @Autowired val debtRepo: DebtRepository,
@@ -531,7 +531,7 @@ class RepoTests(
 
     private fun PersonRepository.create(name: String, groupId: Int): Person {
         return Person(
-            add(name person groupId, ""),
+            add(name person groupId),
             name,
             GroupId(groupId),
             username = "",

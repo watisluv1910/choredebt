@@ -21,11 +21,12 @@ spring:
   lifecycle:
     timeout-per-shutdown-phase: 20s
 
-auth:
-  issuer: ${AUTH_ISSUER:choredebt}
-  jwt-secret: ${AUTH_JWT_SECRET}
-  access-token-expiration: ${AUTH_ACCESS_TOKEN_EXPIRATION:300}
-  refresh-token-expiration: ${AUTH_REFRESH_TOKEN_EXPIRATION:1200}
+app:
+  public-url: ${APP_PUBLIC_URL}
+
+keycloak:
+  public-url: ${KEYCLOAK_PUBLIC_URL}
+  client-secret: ${KEYCLOAK_CLIENT_SECRET}
 
 server:
   port: ${APP_PORT:8080}

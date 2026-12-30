@@ -1,7 +1,7 @@
 package tk.vhhg.choredebt.model
 
 /**
- * Defines the outcome of login, registration, or password restore.
+ * Defines the outcome of login or registration.
  */
 sealed interface AuthResult {
     /**
@@ -15,19 +15,29 @@ sealed interface AuthResult {
     data object UsernameTaken : AuthResult
 
     /**
-     * Represents rejection because no person exists for the username.
-     */
-    data object UsernameDoesNotExist : AuthResult
-
-    /**
-     * Represents rejection because the password does not match.
+     * Represents rejection because the username or the password does not match.
      */
     data object PasswordIncorrect : AuthResult
 
     /**
-     * Represents rejection because the household join code is wrong.
+     * Represents rejection because the password does not satisfy the provider's policy.
      */
-    data object GroupCodeIncorrect : AuthResult
+    data object PasswordTooWeak : AuthResult
+
+    /**
+     * Represents rejection because the account is disabled or has to be completed in the browser.
+     */
+    data object AccountRestricted : AuthResult
+
+    /**
+     * Represents a login that was started elsewhere, expired, or was already used.
+     */
+    data object LoginExpired : AuthResult
+
+    /**
+     * Represents a failure to reach the identity provider.
+     */
+    data object Unavailable : AuthResult
 
     /**
      * Represents successful authentication.

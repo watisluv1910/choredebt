@@ -4,9 +4,9 @@ import org.springframework.beans.factory.ObjectProvider
 import org.springframework.context.annotation.Primary
 import org.springframework.stereotype.Component
 import tk.vhhg.choredebt.model.GroupId
-import tk.vhhg.choredebt.port.GroupCodeChangedPort
 import tk.vhhg.choredebt.port.GroupChoresChangedPort
 import tk.vhhg.choredebt.port.GroupDebtsChangedPort
+import tk.vhhg.choredebt.port.GroupMembersChangedPort
 
 /**
  * Coordinates all [GroupDebtsChangedPort] beans by forwarding each notification.
@@ -53,7 +53,7 @@ class CompositeGroupChoresChangedPort(
 }
 
 /**
- * Coordinates all [GroupCodeChangedPort] beans by forwarding each notification.
+ * Coordinates all [GroupMembersChangedPort] beans by forwarding each notification.
  *
  * Injected as `@Primary`. Skips this composite itself so fan-out cannot recurse.
  * Delegates are invoked in Spring's ordered stream.
@@ -61,16 +61,16 @@ class CompositeGroupChoresChangedPort(
  */
 @Component
 @Primary
-class CompositeGroupCodeChangedPort(
-    private val delegates: ObjectProvider<GroupCodeChangedPort>,
-) : GroupCodeChangedPort {
+class CompositeGroupMembersChangedPort(
+    private val delegates: ObjectProvider<GroupMembersChangedPort>,
+) : GroupMembersChangedPort {
     /**
-     * Forward a join-code change notification to every other [GroupCodeChangedPort] bean.
+     * Forward a membership change notification to every other [GroupMembersChangedPort] bean.
      *
-     * @param groupId          group whose join code changed.
+     * @param groupId          group whose members or invitation changed.
      * @param refreshSplitter  whether clients should also refresh the split-debt widget.
      */
-    override fun onGroupCodeChanged(groupId: GroupId, refreshSplitter: Boolean) {
-        delegates.orderedStream().filter { it !== this }.forEach { it.onGroupCodeChanged(groupId, refreshSplitter) }
+    override fun onGroupMembersChanged(groupId: GroupId, refreshSplitter: Boolean) {
+        delegates.orderedStream().filter { it !== this }.forEach { it.onGroupMembersChanged(groupId, refreshSplitter) }
     }
 }

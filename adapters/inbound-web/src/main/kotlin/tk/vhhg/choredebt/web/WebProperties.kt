@@ -7,8 +7,10 @@ import org.springframework.boot.context.properties.ConfigurationProperties
  *
  * @param secureCookies when `true`, session cookies are marked `Secure`
  *        (see [WebAuthSupport]).
+ * @param telegramBot username of the Telegram bot without `@`; blank hides the link that opens it.
  */
 @ConfigurationProperties("web")
 data class WebProperties(
     val secureCookies: Boolean = false,
+    val telegramBot: String = "",
 )

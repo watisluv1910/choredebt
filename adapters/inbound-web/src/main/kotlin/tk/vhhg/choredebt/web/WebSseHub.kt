@@ -16,7 +16,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  * In-memory registry of Server-Sent Events emitters keyed by person.
  *
  * [events][DebtsPageController.events] registers emitters.
- * [WebLiveUpdateListener] pushes `debts` and `chores` events
+ * [WebLiveUpdateListener] pushes `debts`, `chores`, and `members` events
  * to every member of a changed group. Failed sends unregister the emitter.
  * A scheduled heartbeat sends an SSE comment `ping` every 15 seconds, so idle
  * connections survive proxy timeouts and closed tabs are noticed.
@@ -50,7 +50,7 @@ class WebSseHub {
      * [IOException] and [IllegalStateException] drop that emitter.
      *
      * @param personId recipient.
-     * @param event event name, typically `debts` or `chores`.
+     * @param event event name: `debts`, `chores`, or `members`.
      */
     fun send(personId: PersonId, event: String) {
         val list = emitters[personId] ?: return
@@ -99,7 +99,7 @@ class WebSseHub {
 }
 
 /**
- * Forwards group debt and chore change notifications to [WebSseHub].
+ * Forwards group debt, chore, and membership change notifications to [WebSseHub].
  *
  * Not a live-update port bean: the web app applies updates only after
  * Postgres LISTEN so a worker mutation reaches the browser once.
@@ -126,5 +126,14 @@ class WebLiveUpdateListener(
      */
     fun onGroupChoresChanged(groupId: GroupId) {
         getGroupService(groupId).forEach { hub.send(it.id, "chores") }
+    }
+
+    /**
+     * Notify every member of `groupId` with a `members` SSE event.
+     *
+     * @param groupId group whose members or invitation changed.
+     */
+    fun onGroupMembersChanged(groupId: GroupId) {
+        getGroupService(groupId).forEach { hub.send(it.id, "members") }
     }
 }

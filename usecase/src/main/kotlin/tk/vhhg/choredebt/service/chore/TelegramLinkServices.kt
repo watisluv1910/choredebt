@@ -58,6 +58,26 @@ class IssueTelegramLinkCodeService(
 }
 
 /**
+ * Application service that tells whether a person has linked a Telegram account.
+ */
+@Service
+class GetTelegramLinkStatusService(
+    private val telegramIdentityRepository: TelegramIdentityRepository,
+) {
+
+    /**
+     * Check the stored Telegram identity.
+     *
+     * @param personId person whose link is checked.
+     *
+     * @return `true` when reminders can reach the person in Telegram.
+     */
+    @Transactional
+    operator fun invoke(personId: PersonId): Boolean =
+        telegramIdentityRepository.findTelegramUserId(personId) != null
+}
+
+/**
  * Application service that binds a Telegram identity to a person by consuming a link code.
  */
 @Service

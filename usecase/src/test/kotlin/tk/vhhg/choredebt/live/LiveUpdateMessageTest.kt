@@ -8,7 +8,7 @@ import kotlin.test.assertNull
 class LiveUpdateMessageTest {
     @Test
     fun roundTrip() {
-        val original = LiveUpdateMessage(LiveUpdateMessage.Kind.CODE, GroupId(9), true)
+        val original = LiveUpdateMessage(LiveUpdateMessage.Kind.MEMBERS, GroupId(9), true)
         assertEquals(original, LiveUpdateMessage.decode(original.encode()))
     }
 

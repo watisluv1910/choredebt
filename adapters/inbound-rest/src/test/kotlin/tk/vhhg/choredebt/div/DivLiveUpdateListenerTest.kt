@@ -24,7 +24,7 @@ import tk.vhhg.choredebt.port.AuthRepository
 import tk.vhhg.choredebt.port.DebtRepository
 import tk.vhhg.choredebt.port.PersonRepository
 import tk.vhhg.choredebt.port.ThemeRepository
-import tk.vhhg.choredebt.service.GetGroupPasswordService
+import tk.vhhg.choredebt.service.AppProperties
 import tk.vhhg.choredebt.service.GetGroupService
 import tk.vhhg.choredebt.service.GetThemesService
 import tk.vhhg.choredebt.service.debt.CancelDebtTransactionService
@@ -59,8 +59,9 @@ class DivLiveUpdateListenerTest {
             getGroupService = GetGroupService(personRepo),
             getLatestHistoryTransactionService = GetLatestHistoryTransactionService(debtRepo),
             getHistoryTransactionService = GetHistoryTransactionService(debtRepo),
-            getGroupPasswordService = GetGroupPasswordService(personRepo),
+            issueGroupInvitationService = fakeInvitations(personRepo) { personRepo.invitationToken },
             getThemesService = emptyThemes(),
+            appProperties = AppProperties("https://home.example.com"),
         )
         val hub = RecordingSseHub()
         val listener = DivLiveUpdateListener(
@@ -260,13 +261,13 @@ class DivLiveUpdateListenerTest {
     }
 
     @Test
-    fun profileUpdateOnRestoreOmitsSplitter() {
+    fun profileUpdateOnNewInvitationOmitsSplitter() {
         val h = harness()
-        h.personRepo.groupPassword = "ROTATED"
+        h.personRepo.invitationToken = "ROTATED"
         h.hub.register(me.id, SseEmitter(0L))
         h.hub.register(alice.id, SseEmitter(0L))
 
-        h.listener.onGroupCodeChanged(GroupId(1), refreshSplitter = false)
+        h.listener.onGroupMembersChanged(GroupId(1), refreshSplitter = false)
 
         val events = h.hub.sent.filter { it.second == "profile.update" }
         assertEquals(3, events.size)
@@ -286,10 +287,10 @@ class DivLiveUpdateListenerTest {
         val charlie = Person(PersonId(4), "Charlie", GroupId(1), dative = "charlie", username = "charlie")
         val h = harness()
         h.personRepo.people = members + charlie
-        h.personRepo.groupPassword = "NEW01"
+        h.personRepo.invitationToken = "NEW01"
         h.hub.register(me.id, SseEmitter(0L))
 
-        h.listener.onGroupCodeChanged(GroupId(1), refreshSplitter = true)
+        h.listener.onGroupMembersChanged(GroupId(1), refreshSplitter = true)
 
         val events = h.hub.sent.filter { it.first == me.id && it.second == "profile.update" }
         assertEquals(1, events.size)
@@ -304,10 +305,10 @@ class DivLiveUpdateListenerTest {
     @Test
     fun profileUpdateSkipsMembersWithoutEmitter() {
         val h = harness()
-        h.personRepo.groupPassword = "CODE1"
+        h.personRepo.invitationToken = "CODE1"
         h.hub.register(me.id, SseEmitter(0L))
 
-        h.listener.onGroupCodeChanged(GroupId(1), refreshSplitter = false)
+        h.listener.onGroupMembersChanged(GroupId(1), refreshSplitter = false)
 
         assertEquals(3, h.hub.sent.count { it.second == "profile.update" })
         assertEquals(1, h.hub.size(me.id))
@@ -316,13 +317,13 @@ class DivLiveUpdateListenerTest {
     }
 
     @Test
-    fun profileUpdateUsesSameGroupCodeForAllMembers() {
+    fun profileUpdateUsesSameInvitationForAllMembers() {
         val h = harness()
-        h.personRepo.groupPassword = "SHARED"
+        h.personRepo.invitationToken = "SHARED"
         h.hub.register(me.id, SseEmitter(0L))
         h.hub.register(alice.id, SseEmitter(0L))
 
-        h.listener.onGroupCodeChanged(GroupId(1), refreshSplitter = false)
+        h.listener.onGroupMembersChanged(GroupId(1), refreshSplitter = false)
 
         val codes = h.hub.sent
             .filter { it.second == "profile.update" }
@@ -333,11 +334,10 @@ class DivLiveUpdateListenerTest {
 
 private class LiveUpdatePersonRepository : PersonRepository {
     var people: List<Person> = emptyList()
-    var groupPassword: String? = null
+    var invitationToken: String = "token"
     override fun getPeopleInGroup(groupId: GroupId): List<Person> = people.filter { it.groupId == groupId }
     override fun get(personId: PersonId): Person? = people.firstOrNull { it.id == personId }
-    override fun add(person: Person, passwordHash: String): PersonId = person.id
-    override fun getGroupPassword(personId: PersonId): String? = groupPassword
+    override fun add(person: Person): PersonId = person.id
 }
 
 private class LiveUpdateDebtRepository(
@@ -431,9 +431,9 @@ private class LiveUpdateDebtRepository(
 
 private class LiveUpdateAuthRepository(private val user: Pair<String, PersonId>?) : AuthRepository {
     override fun login(username: String, password: String): AuthResult = error("")
-    override fun register(username: String, password: String, groupPassword: String?): AuthResult = error("")
-    override fun restorePassword(username: String, newPassword: String, groupPassword: String): AuthResult =
-        error("")
-    override fun refresh(refreshToken: String): Pair<String, String>? = null
+    override fun register(username: String, password: String): AuthResult = error("")
+    override fun requestPasswordReset(username: String) = error("")
+    override fun logout(refreshToken: String) = error("")
+    override fun refresh(refreshToken: String): AuthResult = error("")
     override fun extractUsernameAndPersonId(token: String): Pair<String, PersonId>? = user
 }

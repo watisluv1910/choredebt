@@ -13,20 +13,20 @@ import tk.vhhg.choredebt.log.LogContext
 /**
  * Session and CSRF gate for the browser adapter.
  *
- * Registered by [WebMvcConfig] on `/`, `/login`,
- * `/register`, `/restore`, `/logout`, and the `/app` prefix.
+ * Registered by [WebMvcConfig] on `/`, `/login`, `/login/callback`,
+ * `/register`, `/logout`, and the `/invite` and `/app` prefixes.
  *
  * - Rejects unsafe methods with `403` when CSRF does not match
  *   (see [validCsrf][WebAuthSupport.validCsrf]).
  * - Resolves [WebUser] via [readUser][WebAuthSupport.readUser]
  *   and stores it as request attribute [WebAuthSupport.USER_ATTR].
- * - Anonymous access is allowed only on `/`, `/login`,
- *   `/register`, and `/restore`; other paths redirect to
- *   `/`. HTMX gets `HX-Redirect` instead, otherwise it would swap the login
+ * - Anonymous access is allowed only on [PUBLIC_PATHS] and for looking at
+ *   an invitation; other paths redirect to `/` and are opened after login. HTMX gets `HX-Redirect` instead, otherwise it would swap the login
  *   page into the current panel, and the event stream gets `401`.
  * - Marks pages as private: they are never stored by caches and never framed.
  * - After the handler, adds `currentUser`, `csrfToken`, and
- *   `nav` to the Thymeleaf model.
+ *   `nav` to the Thymeleaf model. Redirects are left alone: Spring would
+ *   append those values to the target URL.
  *
  */
 @Component
@@ -65,8 +65,7 @@ class WebAuthInterceptor(
         response.setHeader("X-Content-Type-Options", "nosniff")
         response.setHeader("X-Frame-Options", "DENY")
         response.setHeader("Referrer-Policy", "same-origin")
-        val public = path == "/" || path == "/login" || path == "/register" || path == "/restore"
-        if (public) {
+        if (path in PUBLIC_PATHS || request.method == "GET" && path.startsWith("/invite/")) {
             log.debug(markerFor(path)) { "web ${request.method} $path" }
             return true
         }
@@ -95,10 +94,10 @@ class WebAuthInterceptor(
         handler: Any,
         modelAndView: ModelAndView?,
     ) {
-        val user = request.getAttribute(WebAuthSupport.USER_ATTR) as? WebUser
-        modelAndView?.addObject("currentUser", user)
-        modelAndView?.addObject("csrfToken", auth.csrfToken(request, response))
-        modelAndView?.addObject("nav", request.requestURI)
+        if (modelAndView == null || modelAndView.viewName?.startsWith("redirect:") == true) return
+        modelAndView.addObject("currentUser", request.getAttribute(WebAuthSupport.USER_ATTR) as? WebUser)
+        modelAndView.addObject("csrfToken", auth.csrfToken(request, response))
+        modelAndView.addObject("nav", request.requestURI)
     }
 
     /**
@@ -120,7 +119,12 @@ class WebAuthInterceptor(
                 response.setHeader("HX-Redirect", "/")
             }
             request.requestURI == "/app/events" -> response.status = HttpStatus.UNAUTHORIZED.value()
-            else -> response.sendRedirect("/")
+            else -> {
+                if (request.method == "GET" && request.getHeader("Accept").orEmpty().contains("text/html")) {
+                    auth.writeNext(response, listOfNotNull(request.requestURI, request.queryString).joinToString("?"))
+                }
+                response.sendRedirect("/")
+            }
         }
     }
 
@@ -132,5 +136,9 @@ class WebAuthInterceptor(
         path.startsWith("/app/profile") -> AppMarkers.SETTINGS
         path.startsWith("/app/debts") -> AppMarkers.DEBT
         else -> AppMarkers.AUTH
+    }
+
+    private companion object {
+        val PUBLIC_PATHS = setOf("/", "/login", AuthPageController.CALLBACK_PATH, "/register")
     }
 }

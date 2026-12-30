@@ -19,13 +19,39 @@ interface PersonJpaRepository : JpaRepository<PersonEntity, Int> {
     fun findByGroupIdOrderByIdAsc(groupId: Int): List<PersonEntity>
 
     /**
-     * Person with this login name.
+     * Person with this login name, ignoring case.
      *
      * @param username `persons.username`.
      *
      * @return matching row, or `null`.
      */
-    fun findByUsername(username: String): PersonEntity?
+    fun findFirstByUsernameIgnoreCaseOrderByIdAsc(username: String): PersonEntity?
+
+    /**
+     * Whether anybody has this login name, ignoring case.
+     *
+     * @param username `persons.username`.
+     *
+     * @return `true` when at least one row matches.
+     */
+    fun existsByUsernameIgnoreCase(username: String): Boolean
+
+    /**
+     * Person linked to an account of the identity provider.
+     *
+     * @param identitySubject `persons.identity_subject`.
+     *
+     * @return matching row, or `null`.
+     */
+    fun findByIdentitySubject(identitySubject: String): PersonEntity?
+
+    /**
+     * Next unused group id from `group_id_seq`.
+     *
+     * @return the next sequence value.
+     */
+    @Query(value = "SELECT nextval('group_id_seq')", nativeQuery = true)
+    fun findNextGroupId(): Long
 
     /**
      * Person linked to a Telegram user id.
