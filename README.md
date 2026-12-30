@@ -2,16 +2,19 @@
 
 Kotlin / Spring Boot service for group debts and household chores. Hexagonal
 modules and a two-process deploy (web + worker) are described in
-[ARCHITECTURE.md](ARCHITECTURE.md).
+[ARCHITECTURE.md](ARCHITECTURE.md). Known weak spots and what to do about them
+are in [ARCHITECTURE-PROPOSALS.md](ARCHITECTURE-PROPOSALS.md).
 
 Hexagonal modules:
 
 - `domain` — models and ports
 - `usecase` — application services
 - `adapters/inbound-rest` — JSON auth API and DivKit / SSE
-- `adapters/inbound-web` — authenticated browser UI (`/` entry point)
+- `adapters/inbound-web` — authenticated browser UI (`/` entry point), installable as an app
 - `adapters/inbound-tg` — Telegram bot and chore reminder scheduler
 - `adapters/outbound-db` — PostgreSQL / JPA / Flyway
+- `adapters/outbound-keycloak` — login, registration, and sessions through Keycloak
+- `adapters/outbound-push` — notifications on phones and in browsers (Web Push)
 - `test-support` — shared Testcontainers PostgreSQL base for integration tests
 - `web` — HTTP application (DivKit, Thymeleaf, SSE, Postgres LISTEN)
 - `worker` — Telegram long-poller and daily chore job
@@ -20,7 +23,7 @@ Hexagonal modules:
 
 ```bash
 ./gradlew test             # unit + integration tests (profile `test`, Testcontainers PostgreSQL; Docker required)
-./gradlew local            # Docker Compose Postgres + one web process + one worker process
+./gradlew local            # Docker Compose Postgres and Keycloak + one web process + one worker process
 ./gradlew :web:bootRunLocal
 ./gradlew :worker:bootRunLocal
 ./gradlew :web:bootJar :worker:bootJar
@@ -35,7 +38,7 @@ Hexagonal modules:
 | `prod`  | Container deployment. Configuration comes from environment variables loaded by Compose.                                                                     |
 
 Do not copy secrets from `chore-bot`. Leave `BOT_TOKEN` unset in `.env.local` unless you want Telegram polling on this
-machine.
+machine. The local Keycloak console is at <http://localhost:8180> (`admin` / `admin`).
 
 ## Docker image and deployment
 
@@ -55,39 +58,100 @@ For the first server deployment:
 
 ```bash
 cp .env.example .env
-# Set strong, non-empty DB_PASSWORD and AUTH_JWT_SECRET values in .env.
-# Set BOT_TOKEN only on the worker (Compose already passes it only to choredebt-worker).
+# Set DB_PASSWORD, KEYCLOAK_DB_PASSWORD, KEYCLOAK_ADMIN_PASSWORD, and KEYCLOAK_CLIENT_SECRET.
+# Set APP_PUBLIC_URL and KEYCLOAK_PUBLIC_URL to the addresses people open.
+bash scripts/push/generate-keys.sh   # paste both lines into .env
+# Set BOT_TOKEN if you use the bot; Compose passes it only to choredebt-worker.
 docker compose up -d
 ```
 
 Compose loads application defaults from `.env.example`, then overrides them
 from the gitignored `.env`. It pulls the web and worker images, waits for
-PostgreSQL to become healthy, starts **one web** and **one worker** with the
-`prod` profile, and Flyway applies pending migrations (both processes may migrate;
-Postgres serializes that). Subsequent `docker compose up -d` calls pull
-the selected tags again because the application services use `pull_policy:
-always`.
+PostgreSQL to become healthy, starts Keycloak with its own database, then
+**one web** and **one worker** with the `prod` profile, and Flyway applies
+pending migrations (both processes may migrate; Postgres serializes that).
+Subsequent `docker compose up -d` calls pull the selected tags again because
+the application services use `pull_policy: always`.
 
 Scale web with more `choredebt-web` replicas; keep a **single** worker.
 Do not buffer `/app/events` or `/div/sse` on a load balancer.
 
-PostgreSQL is published on loopback only; the application listens on `APP_PORT`. 
+PostgreSQL and Keycloak are published on loopback only; the application listens on `APP_PORT`.
 Keep `WEB_SECURE_COOKIES=true` behind HTTPS,
 or explicitly disable it only for a temporary direct-HTTP deployment.
+
+## Login
+
+Accounts and passwords live in Keycloak. The browser signs in on Keycloak's own
+pages (authorization code flow with PKCE), so the application never sees the
+password. Only the DivKit client still sends it through `/auth/login`. The realm
+`choredebt` is imported from `keycloak/choredebt-realm.json` on the first start
+only; change it later in the Keycloak console.
+
+Give Keycloak its own host name behind the reverse proxy, for example
+`https://auth.example.com` → `127.0.0.1:8180`, and pass the `X-Forwarded-*`
+headers. `KEYCLOAK_PUBLIC_URL` must be exactly this address: tokens issued for
+another one are rejected.
+
+Password-reset letters need an SMTP server: *Realm settings → Email* in the
+console. People add their address on the page behind «Пароль и почта» in the
+profile. Leave *Revoke refresh token* off: several browser tabs may use the same
+token at once.
+
+People join a group by the invitation link from the profile page. It works for a
+week, for everybody who has it, until somebody replaces it. Only a person who is
+alone in their group can move to another one.
+
+### Upgrade from a version with its own passwords
+
+1. Add the new variables from `.env.example` to `.env` and remove `AUTH_*`.
+2. Start the new version while it is not yet open to people, so Flyway adds the
+   columns and Keycloak imports the realm: `docker compose up -d --wait`.
+3. Look at the accounts and conflicts, then create them in Keycloak:
+
+   ```bash
+   bash scripts/migration/migrate-accounts-to-keycloak.sh
+   bash scripts/migration/migrate-accounts-to-keycloak.sh --apply
+   ```
+
+Usernames and passwords stay the same; the stored Argon2 hashes are imported as
+they are. Everybody has to sign in once again. The script may be repeated, it
+skips people who are already linked.
+
+## Installed app and notifications
+
+The site can be installed from the browser menu or with the button on the profile
+page. Notifications are turned on there too, for each device separately. They come
+when somebody records or cancels a debt with you, gives you a chore, takes or
+finishes yours, or joins the group, and once a day with your open chores and fines.
+
+- HTTPS is required (`http://localhost` works for development).
+- On iPhone and iPad (16.4 or newer) notifications appear only after the app is
+  added to the Home Screen.
+- Web and worker need the same `PUSH_PUBLIC_KEY` and `PUSH_PRIVATE_KEY`. Without
+  them the switch is hidden. After the keys change, devices receive nothing until
+  their owners open the app.
+- The server sends messages to the push services of Chrome, Edge, Firefox, and
+  Safari; allow outgoing HTTPS to them. For another service set `PUSH_ALLOWEDHOSTS`
+  to the complete comma-separated list (defaults are in `PushProperties`).
 
 ## Browser entry
 
 | Path                   | Purpose                                                 |
 |------------------------|---------------------------------------------------------|
-| `/`                    | Login / register / restore, or redirect into the app    |
+| `/`                    | Login page, or redirect into the app                    |
+| `/login`, `/register`  | Keycloak's login and registration forms                 |
+| `/invite/{token}`      | Invitation to a group                                   |
 | `/app/debts`           | Balances, split / each                                  |
 | `/app/history`         | Paginated history, cancel last own transaction          |
+| `/app/personal`        | Own income and expenses, visible only to their owner    |
 | `/app/chores`          | Open chores, take, complete, eligibility                |
 | `/app/leaderboard`     | Per-chore completion leaders                            |
 | `/app/chores/settings` | Fresh chore catalog setup                               |
-| `/app/profile`         | Group code, Telegram link, timezone / reminder settings |
+| `/app/profile`         | Name, invitation, Telegram, app, timezone / reminders   |
 
-Existing `/auth/**` and `/div/**` contracts stay for the DivKit client.
+`/auth/**` and `/div/**` stay for the DivKit client, see
+[DivKit contracts](#divkit-contracts-to-preserve).
 
 ## Chores UI test data
 
@@ -173,6 +237,9 @@ SQLite triggers instead of being assumed. Nonzero legacy
 target; `--discard-punishment` is an explicit acknowledgement after those
 values have been handled separately.
 
+People who are inactive in chore-bot get no chores until somebody ticks them in
+`/app/chores/settings`. This also holds for people imported by earlier versions.
+
 For a non-Compose target, set `CHOREDEBT_DATABASE_URL` and ensure `psql` is
 installed. Pass `--env-file .env.local` and
 `CHOREDEBT_COMPOSE_PROJECT=choredebt-local` for the Gradle-managed local
@@ -216,8 +283,8 @@ skips the overlapping chore and all of its new events.
 ## Cutover
 
 1. Deploy the expanded choredebt schema first. Keep the Kotlin bot disabled until Telegram identities and chore catalogs
-   exist (`/app/chores/settings` and profile linking). Do not copy `chore-bot` `.env` or `serv.txt`; put JWT, bot, and
-   database secrets in environment / profile files.
+   exist (`/app/chores/settings` and profile linking). Do not copy `chore-bot` `.env` or `serv.txt`; put Keycloak, bot,
+   and database secrets in environment / profile files.
 2. Stop the Go web server, Go Telegram bot, and C++ reminder **before** setting `bot.token` so only one poller and one
    scheduler run.
 3. Optionally import the legacy SQLite chore data with the dry-run/apply process above; otherwise configure a fresh
@@ -236,14 +303,16 @@ These replace compatibility with known defects in the Go / C++ stack:
 - **`late` is elapsed seconds** between assignment and completion, not a boolean.
 - **Trash / dishes / Monday alignment** use stable per-group chore `code` and schedule kind (`continuous` /
   `weekday_aligned`), never hardcoded numeric IDs.
-- **Person identity** is JWT for the web, Telegram user id (linked from the profile) for the bot. Username mapping files
-  are not required.
+- **Person identity** is the Keycloak account for the web, Telegram user id (linked from the profile) for the bot.
+  Username mapping files are not required.
 - **SQLite people are never imported as accounts.** The optional migration maps them to existing ChoreDebt group
   members.
 
 ## DivKit contracts to preserve
 
-- `POST /auth/login|register|restore|refresh`
+- `POST /auth/login|register|refresh`: username and password (no group code) in, access and refresh tokens out; `503`
+  means Keycloak does not answer and the same tokens stay valid
+- `POST /auth/restore`: only `username`; always `202`, and Keycloak mails a reset link
 - `GET /div/auth`, `PATCH /div`, `GET /div/sse`, `GET /div/history`, `POST /div/command`
 - SSE event names `snapshot`, `debts.update`, `profile.update`
 - Deep links `choredebt://set-tokens`, `drop-tokens`, `notify`, `set-theme`, `nav`
