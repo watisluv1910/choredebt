@@ -81,11 +81,11 @@ class AssignDueChoresService(
      * @param now   clock instant used for due checks.
      * @param zone  group timezone used when aligning weekdays.
      *
-     * @return the inserted event, or `null` if the chore is locked elsewhere, already open, not due, or has no eligible assignee.
+     * @return the inserted event, or `null` if the chore is missing, archived, already open, not due, or has no eligible assignee.
      */
     internal fun assignIfDue(chore: Chore, now: Instant, zone: java.time.ZoneId): ChoreEvent? {
-        choreRepository.lock(chore.id) ?: return null
-        if (eventRepository.findOpen(chore.id) != null) return null
+        val locked = choreRepository.lock(chore.id) ?: return null
+        if (locked.archived || eventRepository.findOpen(chore.id) != null) return null
         var assignedAt = now
         val due = when (chore.schedule.kind) {
             ChoreScheduleKind.CONTINUOUS -> true
@@ -170,6 +170,9 @@ class TakeChoreEventService(
     /**
      * Reassign multiple open events to `actor`, notifying listeners once.
      *
+     * Each event is locked before it is checked, so a completion that commits
+     * first is not overwritten.
+     *
      * @param actor person taking the chores.
      * @param eventIds selected open event ids.
      *
@@ -179,8 +182,8 @@ class TakeChoreEventService(
     operator fun invoke(actor: PersonId, eventIds: List<ChoreEventId>): List<ChoreEvent> {
         val groupId = personRepository[actor]?.groupId ?: return emptyList()
         LogContext.setGroup(groupId)
-        val updated = eventIds.distinct().mapNotNull { eventId ->
-            val event = eventRepository.find(eventId) ?: return@mapNotNull null
+        val updated = eventIds.distinct().sortedBy { it.value }.mapNotNull { eventId ->
+            val event = eventRepository.lock(eventId) ?: return@mapNotNull null
             if (!event.isOpen || event.groupId != groupId) return@mapNotNull null
             eventRepository.update(event.copy(assignedPersonId = actor, takenBy = actor))
         }
@@ -227,8 +230,8 @@ class CompleteChoreEventsService(
         val now = clock.instant()
         val zone = settingsRepository.getOrCreate(groupId).zoneId
         val completed = mutableListOf<ChoreEvent>()
-        for (eventId in eventIds.distinct()) {
-            val event = eventRepository.find(eventId) ?: continue
+        for (eventId in eventIds.distinct().sortedBy { it.value }) {
+            val event = eventRepository.lock(eventId) ?: continue
             if (!event.isOpen || event.groupId != groupId) continue
             val done = eventRepository.update(
                 event.copy(

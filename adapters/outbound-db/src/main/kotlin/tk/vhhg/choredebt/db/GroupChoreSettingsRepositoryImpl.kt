@@ -1,7 +1,7 @@
 package tk.vhhg.choredebt.db
 
 import org.springframework.stereotype.Repository
-import tk.vhhg.choredebt.db.entity.GroupChoreSettingsEntity
+import org.springframework.transaction.annotation.Transactional
 import tk.vhhg.choredebt.db.entity.toDomain
 import tk.vhhg.choredebt.db.entity.toEntity
 import tk.vhhg.choredebt.model.GroupChoreSettings
@@ -31,15 +31,20 @@ class GroupChoreSettingsRepositoryImpl(
         jpa.findById(groupId.value).getOrNull()?.toDomain()
 
     /**
-     * Return existing settings, or insert a row with entity defaults.
+     * Return existing settings, or insert a row with column defaults.
+     *
+     * Two replicas may ask for the same missing row at once; the loser reads
+     * the winner's row.
      *
      * @param groupId group to load or create.
      *
      * @return persisted [GroupChoreSettings].
      */
+    @Transactional
     override fun getOrCreate(groupId: GroupId): GroupChoreSettings {
         find(groupId)?.let { return it }
-        return jpa.save(GroupChoreSettingsEntity(groupId = groupId.value)).toDomain()
+        jpa.insertIfMissing(groupId.value)
+        return find(groupId) ?: error("group_chore_settings row missing for $groupId")
     }
 
     /**

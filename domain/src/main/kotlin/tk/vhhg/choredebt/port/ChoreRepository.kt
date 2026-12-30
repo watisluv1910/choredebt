@@ -117,12 +117,15 @@ interface ChoreRepository {
     fun saveResponsibility(row: ChoreResponsibility)
 
     /**
-     * Set [active][ChoreResponsibility.active] for every responsibility of a
-     * person in the group.
+     * Pause or resume every responsibility of a person in the group.
+     *
+     * `active = false` turns active rows into [paused][ChoreResponsibility.paused]
+     * ones; `active = true` brings only paused rows back, so a person never
+     * becomes responsible for a chore they were not selected for.
      *
      * @param groupId  group that owns the chores.
      * @param personId person whose rows are updated.
-     * @param active   new active flag.
+     * @param active   whether the person takes part in chores again.
      *
      * @return number of responsibility rows updated.
      */

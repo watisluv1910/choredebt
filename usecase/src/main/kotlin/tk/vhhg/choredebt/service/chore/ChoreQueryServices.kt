@@ -172,11 +172,12 @@ class SetChoreResponsibilitiesService(
      *
      * Keys that are not in the group are ignored. Members omitted from the map are dropped.
      * Existing [ChoreResponsibility.daysMissed] and last increment dates are preserved.
+     * A selected person who switched chores off gets a [paused][ChoreResponsibility.paused] row.
      * Live-update listeners are notified only after a successful commit.
      *
      * @param actor   person changing assignments.
      * @param choreId chore whose roster is replaced.
-     * @param members map of group member id to whether that person is currently active for the chore.
+     * @param members map of group member id to whether that person is responsible for the chore.
      *
      * @return `true` if rows were replaced; `false` if the chore is missing or in another group.
      */
@@ -197,6 +198,7 @@ class SetChoreResponsibilitiesService(
                 active = active && person.choresActive,
                 daysMissed = prev?.daysMissed ?: 0,
                 lastIncrementDate = prev?.lastIncrementDate,
+                paused = active && !person.choresActive,
             )
         }
 
@@ -210,7 +212,40 @@ class SetChoreResponsibilitiesService(
 }
 
 /**
- * Application service that toggles the actor's own active flag on every chore in their group.
+ * Application service that lists who is responsible for each chore of the actor's group.
+ */
+@Service
+class GetChoreResponsiblesService(
+    private val choreRepository: ChoreRepository,
+    private val personRepository: PersonRepository,
+) {
+
+    private val log = KotlinLogging.logger {}
+
+    /**
+     * Collect the roster of every non-archived chore, paused people included.
+     *
+     * @param actor member whose group is requested.
+     *
+     * @return people responsible for each chore, or an empty map if the actor has no group.
+     */
+    @Transactional
+    operator fun invoke(actor: PersonId): Map<ChoreId, Set<PersonId>> {
+        val groupId = personRepository[actor]?.groupId ?: return emptyMap()
+        LogContext.setGroup(groupId)
+        val responsibles = choreRepository.listByGroup(groupId).associate { chore ->
+            chore.id to choreRepository.listResponsibilities(chore.id)
+                .filter { it.responsible }
+                .map { it.personId }
+                .toSet()
+        }
+        log.debug(AppMarkers.CHORE) { "responsibles actor=${actor.value} chores=${responsibles.size}" }
+        return responsibles
+    }
+}
+
+/**
+ * Application service that toggles the actor's own participation in every chore of their group.
  */
 @Service
 class SetPersonActiveForChoresService(
@@ -222,12 +257,13 @@ class SetPersonActiveForChoresService(
     private val log = KotlinLogging.logger {}
 
     /**
-     * Set whether `actor` is active for all of their chore responsibilities in the group.
+     * Set whether `actor` takes part in the chores they are responsible for.
      *
-     * Live-update listeners are notified only after a successful commit.
+     * Switching off pauses their responsibilities; switching on resumes exactly
+     * those. Live-update listeners are notified only after a successful commit.
      *
-     * @param actor  person changing their own active flags.
-     * @param active new active value for every responsibility row.
+     * @param actor  person changing their own participation.
+     * @param active whether the person may receive assignments.
      *
      * @return `true` when the preference was saved; `false` if the actor is unknown.
      */

@@ -1,6 +1,8 @@
 package tk.vhhg.choredebt.db
 
+import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Query
 import tk.vhhg.choredebt.db.entity.ChoreEventEntity
 
@@ -18,6 +20,24 @@ interface ChoreEventJpaRepository : JpaRepository<ChoreEventEntity, Long> {
     fun findByChoreIdAndCompletedAtIsNull(choreId: Long): ChoreEventEntity?
 
     /**
+     * Load an event under [LockModeType.PESSIMISTIC_WRITE].
+     *
+     * @param id primary key.
+     *
+     * @return locked row, or `null` if missing.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT e FROM ChoreEventEntity e WHERE e.id = :id")
+    fun lockById(id: Long): ChoreEventEntity?
+
+    /**
+     * Delete the incomplete event of a chore, if any.
+     *
+     * @param choreId chore whose open event is removed.
+     */
+    fun deleteByChoreIdAndCompletedAtIsNull(choreId: Long)
+
+    /**
      * Incomplete events in a group, ordered by id.
      *
      * @param groupId owning group.
@@ -27,13 +47,14 @@ interface ChoreEventJpaRepository : JpaRepository<ChoreEventEntity, Long> {
     fun findByGroupIdAndCompletedAtIsNullOrderByIdAsc(groupId: Int): List<ChoreEventEntity>
 
     /**
-     * Every event for a chore.
+     * Latest assignment time among all events of a chore.
      *
-     * @param choreId chore whose history is loaded.
+     * @param choreId chore whose events are scanned.
      *
-     * @return all matching rows.
+     * @return Unix seconds, or `null` when the chore has no events.
      */
-    fun findByChoreId(choreId: Long): List<ChoreEventEntity>
+    @Query("SELECT MAX(e.assignedAt) FROM ChoreEventEntity e WHERE e.choreId = :choreId")
+    fun findLatestAssignedAt(choreId: Long): Long?
 
     /**
      * Completed events attributed to one person on one chore.
