@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<body>
+<div class="category-totals" th:fragment="categories(title, rows)" th:unless="${#lists.isEmpty(rows)}">
+  <h3 class="category-title" th:text="${title}">На что ушло</h3>
+  <ul class="category-list">
+    <li th:each="row : ${rows}" th:with="share=${summary.share(row)}">
+      <span class="category-name" th:text="${row.category}">Продукты</span>
+      <span class="category-amount"><span th:text="${T(tk.vhhg.choredebt.web.WebFormats).money(row.amount)}">0,00</span>
+        <span class="category-share" th:text="${share + ' %'}">0 %</span></span>
+      <span class="category-bar" aria-hidden="true"><span th:style="${'width:' + share + '%'}"></span></span>
+    </li>
+  </ul>
+</div>
+</body>
+</html>

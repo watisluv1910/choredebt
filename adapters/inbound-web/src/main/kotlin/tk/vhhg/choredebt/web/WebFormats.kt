@@ -6,10 +6,16 @@ import tk.vhhg.choredebt.model.ChoreEvent
 import tk.vhhg.choredebt.model.DebtOperation
 import tk.vhhg.choredebt.model.MoneyRules
 import tk.vhhg.choredebt.model.Person
+import tk.vhhg.choredebt.model.PersonalRecord
+import tk.vhhg.choredebt.model.PersonalRecordType
+import tk.vhhg.choredebt.model.RussianDates
 import tk.vhhg.choredebt.service.debt.DebtFormatter
 import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /**
  * Display helpers for Thymeleaf views.
@@ -21,6 +27,8 @@ object WebFormats {
         DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm").withZone(HISTORY_ZONE)
     private val CHORE_ASSIGNED_DATE: DateTimeFormatter =
         DateTimeFormatter.ofPattern("dd.MM.yyyy").withZone(HISTORY_ZONE)
+    private val RUSSIAN: Locale = Locale.forLanguageTag("ru")
+    private val MONTH_TITLE: DateTimeFormatter = DateTimeFormatter.ofPattern("LLLL yyyy", RUSSIAN)
 
     /**
      * Format an amount in cents as `d,dd` using the absolute value.
@@ -69,6 +77,42 @@ object WebFormats {
      */
     @JvmStatic
     fun eventId(event: ChoreEvent): Long = event.id.value
+
+    /**
+     * Numeric record id for Thymeleaf, see [eventId].
+     */
+    @JvmStatic
+    fun recordId(record: PersonalRecord): Long = record.id.value
+
+    /**
+     * Amount of a personal record with a sign that tells its direction.
+     *
+     * @param record income or expense.
+     *
+     * @return `+12,05` for income, `−12,05` for an expense.
+     */
+    @JvmStatic
+    fun signedMoney(record: PersonalRecord): String =
+        (if (record.type == PersonalRecordType.INCOME) "+" else "−") + money(record.amount)
+
+    /**
+     * Balance with a minus when more was spent than received.
+     *
+     * @param cents signed amount in cents.
+     *
+     * @return formatted money string.
+     */
+    @JvmStatic
+    fun signedMoney(cents: Long): String = (if (cents < 0L) "−" else "") + money(cents)
+
+    /** Month heading such as `Декабрь 2026`. */
+    @JvmStatic
+    fun monthTitle(month: YearMonth): String =
+        MONTH_TITLE.format(month).replaceFirstChar { it.titlecase(RUSSIAN) }
+
+    /** Day heading such as `5 января, понедельник`. */
+    @JvmStatic
+    fun dayTitle(date: LocalDate): String = RussianDates.format(date)
 
     /** Whether a weekday-aligned chore contains the supplied ISO weekday. */
     @JvmStatic

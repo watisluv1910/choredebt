@@ -131,6 +131,7 @@ class WebAuthInterceptor(
     private fun markerFor(path: String) = when {
         path.startsWith("/app/events") -> AppMarkers.LIVE
         path.startsWith("/app/history") -> AppMarkers.HISTORY
+        path.startsWith("/app/personal") -> AppMarkers.PERSONAL
         path.startsWith("/app/chores/settings") -> AppMarkers.SETTINGS
         path.startsWith("/app/chores") || path.startsWith("/app/leaderboard") -> AppMarkers.CHORE
         path.startsWith("/app/profile") -> AppMarkers.SETTINGS

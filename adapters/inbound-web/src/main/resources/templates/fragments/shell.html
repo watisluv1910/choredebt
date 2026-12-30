@@ -34,6 +34,7 @@
         <div class="brand-mark" aria-hidden="true" th:switch="${true}">
             <span th:case="${#strings.startsWith(nav, '/app/leaderboard')}">🏆</span>
             <span th:case="${#strings.startsWith(nav, '/app/history')}">📜</span>
+            <span th:case="${#strings.startsWith(nav, '/app/personal')}">👛</span>
             <span th:case="${#strings.startsWith(nav, '/app/profile')}">👤</span>
             <span th:case="${#strings.startsWith(nav, '/app/chores/settings')}">⚙️</span>
             <span th:case="${#strings.startsWith(nav, '/app/chores')}">✨</span>
@@ -47,6 +48,10 @@
             <th:block th:case="${#strings.startsWith(nav, '/app/history')}">
                 <p class="eyebrow">Наш дом</p>
                 <h1>История операций</h1>
+            </th:block>
+            <th:block th:case="${#strings.startsWith(nav, '/app/personal')}">
+                <p class="eyebrow">Только для вас</p>
+                <h1>Мои финансы</h1>
             </th:block>
             <th:block th:case="${#strings.startsWith(nav, '/app/profile')}">
                 <p class="eyebrow">Наш дом</p>
@@ -73,6 +78,8 @@
                    th:classappend="${#strings.startsWith(nav, '/app/debts')} ? ' is-selected'">Долги</a>
                 <a class="nav-link" href="/app/history"
                    th:classappend="${#strings.startsWith(nav, '/app/history')} ? ' is-selected'">История</a>
+                <a class="nav-link" href="/app/personal"
+                   th:classappend="${#strings.startsWith(nav, '/app/personal')} ? ' is-selected'">Личное</a>
             </div>
             <div class="nav-group">
                 <a class="nav-link" href="/app/chores"

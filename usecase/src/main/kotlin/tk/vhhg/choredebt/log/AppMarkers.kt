@@ -11,6 +11,7 @@ object AppMarkers {
     val AUTH: Marker = KMarkerFactory.getMarker("AUTH")
     val DEBT: Marker = KMarkerFactory.getMarker("DEBT")
     val HISTORY: Marker = KMarkerFactory.getMarker("HISTORY")
+    val PERSONAL: Marker = KMarkerFactory.getMarker("PERSONAL")
     val CHORE: Marker = KMarkerFactory.getMarker("CHORE")
     val SETTINGS: Marker = KMarkerFactory.getMarker("SETTINGS")
     val TELEGRAM: Marker = KMarkerFactory.getMarker("TELEGRAM")
