@@ -14,6 +14,7 @@ import java.time.ZonedDateTime
  */
 internal object HistoryDateTime {
 
+    /** Zone of a group that has no settings yet. */
     val ZONE: ZoneId = ZoneId.of("Europe/Moscow")
 
     private val PARTS = Regex(
@@ -63,7 +64,7 @@ internal object HistoryDateTime {
     }
 
     /**
-     * Resolve `parts` to an instant in Moscow time.
+     * Resolve `parts` to an instant in the zone of `now`.
      *
      * Missing time is `00:00:00.000` for `from` and
      * `23:59:59.999` for `to`. Missing month/year is filled from
@@ -74,7 +75,7 @@ internal object HistoryDateTime {
      *
      * @param parts parsed field.
      * @param toBound `true` for `Дата и время по`.
-     * @param now current Moscow wall time.
+     * @param now current wall time of the group.
      * @param dayOnlyCurrentMonth both filter fields specified only `dd`.
      *
      * @return instant, or `null` when the calendar date cannot be built.
@@ -100,7 +101,7 @@ internal object HistoryDateTime {
             startOf(date, parts.hour, parts.minute)
         }
 
-        return local.atZone(ZONE).toInstant()
+        return local.atZone(now.zone).toInstant()
     }
 
     private fun yearMonthOf(

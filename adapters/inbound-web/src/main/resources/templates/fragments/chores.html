@@ -25,7 +25,7 @@
                 <span class="chore-meta">
                   <span th:text="${item.assignedPerson.name}"></span>
                   <span aria-hidden="true">|</span>
-                  <span th:text="${T(tk.vhhg.choredebt.web.WebFormats).choreAssignedDate(item.event.assignedAt)}"></span>
+                  <span th:text="${T(tk.vhhg.choredebt.web.WebFormats).choreAssignedDate(item.event.assignedAt, zone)}"></span>
                 </span>
               </span>
             </label>

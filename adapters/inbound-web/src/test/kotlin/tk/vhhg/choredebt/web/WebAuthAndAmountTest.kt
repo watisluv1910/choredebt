@@ -10,6 +10,7 @@ import tk.vhhg.choredebt.model.Person
 import tk.vhhg.choredebt.model.PersonId
 import java.time.Instant
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.ZonedDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -87,15 +88,14 @@ class WebFormatsTest {
     }
 
     @Test
-    fun addedAtFormatsMoscowLocalTime() {
-        assertEquals(
-            "01.05.2024 17:30",
-            WebFormats.addedAt(Instant.parse("2024-05-01T14:30:00Z")),
-        )
-        assertEquals(
-            "01.05.2024",
-            WebFormats.choreAssignedDate(Instant.parse("2024-04-30T22:30:00Z")),
-        )
+    fun datesFollowTheGroupZone() {
+        val evening = Instant.parse("2024-04-30T19:30:00Z")
+        assertEquals("30.04.2024 22:30", WebFormats.addedAt(evening, HistoryDateTime.ZONE))
+        assertEquals("30.04.2024", WebFormats.choreAssignedDate(evening, HistoryDateTime.ZONE))
+
+        val vladivostok = ZoneId.of("Asia/Vladivostok")
+        assertEquals("01.05.2024 05:30", WebFormats.addedAt(evening, vladivostok))
+        assertEquals("01.05.2024", WebFormats.choreAssignedDate(evening, vladivostok))
     }
 }
 
@@ -178,6 +178,14 @@ class HistoryFilterTest {
         assertEquals(moscow(2024, 5, 1, 17, 30), filter.from)
         assertEquals(moscow(2024, 5, 1, 17, 30, 59, 999_000_000), filter.toInclusive)
         assertEquals(false, filter.dateRangeInvalid)
+    }
+
+    @Test
+    fun boundsAreInTheGroupZone() {
+        val vladivostok = now.withZoneSameInstant(ZoneId.of("Asia/Vladivostok"))
+        val filter = HistoryFilter.parse(null, null, "02.05.2024", null, now = vladivostok)
+        assertEquals(Instant.parse("2024-05-01T14:00:00Z"), filter.from)
+        assertEquals(true, filter.matches(tx))
     }
 
     @Test

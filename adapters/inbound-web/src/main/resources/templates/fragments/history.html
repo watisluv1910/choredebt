@@ -133,7 +133,7 @@
             <strong>Отменить последнюю операцию?</strong>
             <p class="cancel-reason" th:if="${!#strings.isEmpty(cancellable[0].reason)}"
                th:text="${cancellable[0].reason}"></p>
-            <p class="history-value" th:text="${T(tk.vhhg.choredebt.web.WebFormats).addedAt(cancellable[0].createdAt)}">
+            <p class="history-value" th:text="${T(tk.vhhg.choredebt.web.WebFormats).addedAt(cancellable[0].createdAt, zone)}">
                 time</p>
             <ul class="history-ops">
                 <li th:each="op : ${cancellable}"
@@ -195,7 +195,7 @@
                         </div>
                         <div class="history-block">
                             <span class="history-label">Время добавления</span>
-                            <p class="history-value" th:text="${T(tk.vhhg.choredebt.web.WebFormats).addedAt(tx.createdAt)}">
+                            <p class="history-value" th:text="${T(tk.vhhg.choredebt.web.WebFormats).addedAt(tx.createdAt, zone)}">
                                 time</p>
                         </div>
                         <div class="history-block">

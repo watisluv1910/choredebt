@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestParam
 import tk.vhhg.choredebt.model.ChoreEventId
 import tk.vhhg.choredebt.service.chore.CompleteChoreEventsService
+import tk.vhhg.choredebt.service.chore.GetGroupChoreSettingsService
 import tk.vhhg.choredebt.service.chore.GetOpenChoresService
 import tk.vhhg.choredebt.service.chore.GetPersonChoreStatusesService
 import tk.vhhg.choredebt.service.chore.TakeChoreEventService
@@ -26,6 +27,7 @@ class ChoresPageController(
     private val getPersonChoreStatusesService: GetPersonChoreStatusesService,
     private val completeChoreEventsService: CompleteChoreEventsService,
     private val takeChoreEventService: TakeChoreEventService,
+    private val getGroupChoreSettingsService: GetGroupChoreSettingsService,
 ) {
     /**
      * Render the chores page for the signed-in user.
@@ -112,6 +114,7 @@ class ChoresPageController(
     private fun fill(user: WebUser, model: Model) {
         model.addAttribute("items", getOpenChoresService(user.personId))
         model.addAttribute("people", getPersonChoreStatusesService(user.personId))
+        model.addAttribute("zone", getGroupChoreSettingsService(user.personId)?.zoneId ?: HistoryDateTime.ZONE)
         model.addAttribute("nav", "/app/chores")
     }
 }

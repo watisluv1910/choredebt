@@ -84,7 +84,7 @@ data class HistoryFilter(
          * @param from `Дата и время с` value.
          * @param to `Дата и время по` value.
          * @param expanded keep the filter disclosure open.
-         * @param now Moscow wall clock used to fill missing month/year.
+         * @param now wall clock of the group; fills missing month/year and sets the zone.
          *
          * @return parsed filter, with raw strings preserved for the form.
          */

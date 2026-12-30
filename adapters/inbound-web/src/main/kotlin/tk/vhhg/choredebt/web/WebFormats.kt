@@ -22,11 +22,8 @@ import java.util.Locale
  */
 object WebFormats {
 
-    private val HISTORY_ZONE: ZoneId = ZoneId.of("Europe/Moscow")
-    private val ADDED_AT: DateTimeFormatter =
-        DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm").withZone(HISTORY_ZONE)
-    private val CHORE_ASSIGNED_DATE: DateTimeFormatter =
-        DateTimeFormatter.ofPattern("dd.MM.yyyy").withZone(HISTORY_ZONE)
+    private val ADDED_AT: DateTimeFormatter = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")
+    private val CHORE_ASSIGNED_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("dd.MM.yyyy")
     private val RUSSIAN: Locale = Locale.forLanguageTag("ru")
     private val MONTH_TITLE: DateTimeFormatter = DateTimeFormatter.ofPattern("LLLL yyyy", RUSSIAN)
 
@@ -150,18 +147,19 @@ object WebFormats {
         balances.any { it.amount != 0L }
 
     /**
-     * Format a history timestamp in Moscow time as `dd.MM.yyyy HH:mm`.
+     * Format a history timestamp as `dd.MM.yyyy HH:mm`.
      *
      * @param instant stored `createdAt`.
+     * @param zone time zone of the group.
      *
      * @return local datetime string such as `01.05.2024 17:30`.
      */
     @JvmStatic
-    fun addedAt(instant: Instant): String = ADDED_AT.format(instant)
+    fun addedAt(instant: Instant, zone: ZoneId): String = ADDED_AT.withZone(zone).format(instant)
 
-    /** Format a chore assignment date in Moscow time as `dd.MM.yyyy`. */
+    /** Format a chore assignment date in the group's time zone as `dd.MM.yyyy`. */
     @JvmStatic
-    fun choreAssignedDate(instant: Instant): String = CHORE_ASSIGNED_DATE.format(instant)
+    fun choreAssignedDate(instant: Instant, zone: ZoneId): String = CHORE_ASSIGNED_DATE.withZone(zone).format(instant)
 
     /**
      * Who-owes-whom line for a pairwise net, same wording as Telegram balances.

@@ -17,6 +17,7 @@ import tk.vhhg.choredebt.model.Person
 import tk.vhhg.choredebt.model.PersonChoreStatus
 import tk.vhhg.choredebt.model.PersonId
 import java.time.Instant
+import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertContains
 
@@ -42,7 +43,7 @@ class ChoresTemplateTest {
                 choreId = ChoreId(7),
                 groupId = GroupId(1),
                 assignedPersonId = bob.id,
-                assignedAt = Instant.parse("2026-01-05T00:00:00Z"),
+                assignedAt = Instant.parse("2026-01-05T20:00:00Z"),
             ),
             chore = Chore(
                 id = ChoreId(7),
@@ -58,6 +59,7 @@ class ChoresTemplateTest {
             setVariable("csrfToken", "test")
             setVariable("items", listOf(item))
             setVariable("people", listOf(PersonChoreStatus(bob, true)))
+            setVariable("zone", ZoneId.of("Asia/Vladivostok"))
         }
 
         val html = engine.process("fragments/chores", context)
@@ -66,5 +68,6 @@ class ChoresTemplateTest {
         assertContains(html, "#42")
         assertContains(html, "Посуда")
         assertContains(html, "overdue")
+        assertContains(html, "06.01.2026")
     }
 }
