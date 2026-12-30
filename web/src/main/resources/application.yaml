@@ -1,6 +1,9 @@
 spring:
   application:
     name: choredebt-web
+  jpa:
+    # An SSE request lives for hours; an open session would keep its pooled connection all that time.
+    open-in-view: false
 logging:
   level:
     root: WARN
