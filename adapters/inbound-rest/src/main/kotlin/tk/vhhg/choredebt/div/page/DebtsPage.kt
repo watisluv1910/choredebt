@@ -47,7 +47,7 @@ internal fun classifyDebts(
     val hidden = mutableListOf<DebtRow>()
     for (balance in balances) {
         if (balance.amount == 0L) continue
-        val text = DebtFormatter.balanceLine(balance)
+        val text = DebtFormatter.balanceLine(balance).asDivText()
         val absAmount = balance.amount.absoluteValue
         val person1 = balance.person1
         val person2 = balance.person2
@@ -364,7 +364,7 @@ fun DivScope.splitterPage(
                     items = listOf(
                         text(
                             fontSize = 24,
-                            text = person.name,
+                            text = person.name.asDivText(),
                         ).evaluate(
                             textColor = onSecondaryTextColor(),
                             alpha = expression("@{sel_${person.id.value} ? 1 : 0.3}")

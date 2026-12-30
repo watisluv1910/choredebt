@@ -3,6 +3,7 @@ package tk.vhhg.choredebt.listen
 import org.springframework.stereotype.Component
 import tk.vhhg.choredebt.div.DivLiveUpdateListener
 import tk.vhhg.choredebt.live.LiveUpdateMessage
+import tk.vhhg.choredebt.model.GroupId
 import tk.vhhg.choredebt.web.WebLiveUpdateListener
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -22,15 +23,22 @@ class SseLiveUpdateHandler(
     fun handle(message: LiveUpdateMessage) {
         handleCount.incrementAndGet()
         when (message.kind) {
-            LiveUpdateMessage.Kind.DEBTS -> {
-                web.onGroupDebtsChanged(message.groupId)
-                div.onGroupDebtsChanged(message.groupId)
-            }
+            LiveUpdateMessage.Kind.DEBTS -> refreshDebts(message.groupId)
             LiveUpdateMessage.Kind.CHORES -> web.onGroupChoresChanged(message.groupId)
             LiveUpdateMessage.Kind.MEMBERS -> {
                 web.onGroupMembersChanged(message.groupId)
                 div.onGroupMembersChanged(message.groupId, message.refreshSplitter)
+                if (message.refreshSplitter) {
+                    // Debts and chores show the same people and names.
+                    refreshDebts(message.groupId)
+                    web.onGroupChoresChanged(message.groupId)
+                }
             }
         }
+    }
+
+    private fun refreshDebts(groupId: GroupId) {
+        web.onGroupDebtsChanged(groupId)
+        div.onGroupDebtsChanged(groupId)
     }
 }

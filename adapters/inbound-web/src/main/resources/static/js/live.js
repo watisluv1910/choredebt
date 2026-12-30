@@ -12,6 +12,7 @@
     const MAX_RETRY_MS = 60000;
 
     const stale = new Set();
+    const requests = new Map();
     let timer = 0;
     let retryDelay = RETRY_MS;
     let interrupted = false;
@@ -33,11 +34,22 @@
     }
 
     function refreshFrom(source, ids) {
-        fetch(source, {credentials: "same-origin"})
+        // A late answer must not bring back what a newer one has already replaced.
+        let previous = requests.get(source);
+        if (previous) {
+            previous.controller.abort();
+            ids = Array.from(new Set(previous.ids.concat(ids)));
+        }
+        let request = {controller: new AbortController(), ids: ids};
+        requests.set(source, request);
+
+        fetch(source, {credentials: "same-origin", signal: request.controller.signal})
             .then(function (response) {
                 return response.ok ? response.text() : "";
             })
             .then(function (html) {
+                if (requests.get(source) !== request) return;
+                requests.delete(source);
                 let page = new DOMParser().parseFromString(html, "text/html");
                 ids.forEach(function (id) {
                     let current = document.getElementById(id);
@@ -46,7 +58,8 @@
                 });
             })
             .catch(function () {
-                /* Offline or restarting: the page is refreshed again after reconnecting. */
+                /* Replaced by a newer request, offline, or restarting: refreshed again after reconnecting. */
+                if (requests.get(source) === request) requests.delete(source);
             });
     }
 

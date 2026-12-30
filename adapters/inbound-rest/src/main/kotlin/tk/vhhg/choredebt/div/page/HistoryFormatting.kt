@@ -15,6 +15,17 @@ import java.util.Locale
 import kotlin.math.absoluteValue
 
 /**
+ * Keeps names and reasons typed by people from being read as DivKit expressions.
+ *
+ * DivKit parses a string only when it contains `@{`; backslashes are special in
+ * such a string too, so escape a finished text and not its parts.
+ *
+ * @return text that a card shows as it was typed
+ */
+internal fun String.asDivText(): String =
+    if ("@{" in this) replace("\\", "\\\\").replace("@{", "\\@{") else this
+
+/**
  * Same wording as the browser and Telegram, without a trailing reason
  * (the card already shows [tk.vhhg.choredebt.model.HistoryTransaction.reason]).
  *
@@ -22,7 +33,7 @@ import kotlin.math.absoluteValue
  *
  * @return Russian sentence such as `Alice должен Bob 1,00`
  */
-internal fun formatOperation(op: DebtOperation): String = DebtFormatter.operationLine(op)
+internal fun formatOperation(op: DebtOperation): String = DebtFormatter.operationLine(op).asDivText()
 
 /**
  * Formats `createdAt` as `dd.MM.yyyy HH:mm` in `zone`.

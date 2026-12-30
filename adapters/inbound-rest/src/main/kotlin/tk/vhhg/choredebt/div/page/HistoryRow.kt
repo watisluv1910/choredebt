@@ -42,7 +42,7 @@ internal fun DivScope.HistoryRow(
         if (tx.reason.isNotEmpty()) {
             add(
                 text(
-                    text = tx.reason,
+                    text = tx.reason.asDivText(),
                     fontSize = 24,
                     textAlignmentHorizontal = center,
                     width = matchParentSize(),

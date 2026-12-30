@@ -258,6 +258,7 @@ Rules:
 - URL-encode path segments: `@{encodeUri(money)}`.
 - Boolean negation: `@{!showHidden}`.
 - Ternary and nested calls work: `@{encodeUri(lr_switch ? 'r' : 'l')}`.
+- Text typed by people may contain `@{` too, and DivKit would evaluate it. Pass a finished text through `asDivText()`.
 - Do **not** put `@{...}` inside a plain `url("...")` argument when the URL must be evaluated — use `.evaluate(url = expression("..."))` or a typed action’s `.evaluate`.
 
 ### Visibility
