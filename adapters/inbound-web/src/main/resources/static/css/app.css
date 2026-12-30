@@ -1437,6 +1437,11 @@ a.secondary:hover {
     margin-top: 12px;
 }
 
+.profile-participation:first-child {
+    padding-top: 0;
+    border-top: 0;
+}
+
 .profile-participation > span {
     display: grid;
     gap: 3px;

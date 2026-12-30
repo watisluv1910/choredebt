@@ -10,8 +10,12 @@ import tk.vhhg.choredebt.model.PersonId
 import tk.vhhg.choredebt.port.DebtRepository
 import tk.vhhg.choredebt.port.GroupDebtsChangedPort
 import tk.vhhg.choredebt.port.NoOpGroupDebtsChangedPort
+import tk.vhhg.choredebt.port.NoOpPushDeliveryPort
 import tk.vhhg.choredebt.port.PersonRepository
+import tk.vhhg.choredebt.port.PushDeliveryPort
+import tk.vhhg.choredebt.service.PushFormatter
 import tk.vhhg.choredebt.service.notifyGroupDebtsChanged
+import tk.vhhg.choredebt.service.pushAfterCommit
 
 /**
  * Application service that cancels the group's latest debt transaction when the actor created it.
@@ -21,6 +25,7 @@ class CancelDebtTransactionService(
     val debtRepository: DebtRepository,
     val personRepository: PersonRepository,
     private val liveUpdates: GroupDebtsChangedPort = NoOpGroupDebtsChangedPort,
+    private val push: PushDeliveryPort = NoOpPushDeliveryPort,
 ) {
 
     private val log = KotlinLogging.logger {}
@@ -52,8 +57,8 @@ class CancelDebtTransactionService(
      * Cancel the latest group transaction if the actor added it.
      *
      * Ownership is the first operation's [author][DebtOperation.author], so
-     * automatic fines cannot be cancelled. Live-update listeners are notified
-     * only after a successful commit.
+     * automatic fines cannot be cancelled. Live-update listeners and the
+     * counterparts' devices are notified only after a successful commit.
      *
      * @param personId              actor requesting cancellation.
      * @param expectedTransactionId transaction the actor confirmed; when it is no longer the latest one
@@ -64,7 +69,8 @@ class CancelDebtTransactionService(
      */
     @Transactional
     operator fun invoke(personId: PersonId, expectedTransactionId: Long? = null): List<DebtOperation>? {
-        personRepository[personId]?.groupId?.let(debtRepository::lockBalances)
+        val actor = personRepository[personId] ?: return null
+        debtRepository.lockBalances(actor.groupId)
         val tx = peek(personId)
             ?.takeIf { expectedTransactionId == null || it[0].transactionId == expectedTransactionId }
             ?: run {
@@ -77,6 +83,9 @@ class CancelDebtTransactionService(
 
         debtRepository.removeTransaction(tx[0].transactionId, groupId)
         notifyGroupDebtsChanged(liveUpdates, groupId)
+        tx.byCounterpart(personId).forEach { (counterpart, operations) ->
+            pushAfterCommit(push, listOf(counterpart), PushFormatter.debtCancelled(actor, operations))
+        }
         log.info(AppMarkers.HISTORY) {
             "cancelled tx=${tx[0].transactionId} ops=${tx.size} person=${personId.value}"
         }

@@ -15,6 +15,7 @@ import tk.vhhg.choredebt.port.ChoreRepository
 import tk.vhhg.choredebt.port.GroupChoreSettingsRepository
 import tk.vhhg.choredebt.port.PersonRepository
 import tk.vhhg.choredebt.port.TelegramIdentityRepository
+import tk.vhhg.choredebt.service.PushFormatter
 import java.time.Clock
 
 /**
@@ -108,6 +109,8 @@ class ProcessOneGroupDailyJobService(
                 personalTodos = personal,
                 overdueMessage = ChoreReminderFormatter.overdueMessage(open, settings.zoneId, penaltiesEnabled),
                 inactiveMessage = ChoreReminderFormatter.inactiveMessage(inactive),
+                pushReminders = open.groupBy { it.assignedPerson.id }
+                    .mapValues { (_, items) -> PushFormatter.reminder(items) },
             )
         } finally {
             LogContext.clear()

@@ -9,6 +9,8 @@ import org.springframework.web.servlet.HandlerInterceptor
 import org.springframework.web.servlet.ModelAndView
 import tk.vhhg.choredebt.log.AppMarkers
 import tk.vhhg.choredebt.log.LogContext
+import tk.vhhg.choredebt.port.NoOpPushDeliveryPort
+import tk.vhhg.choredebt.port.PushDeliveryPort
 
 /**
  * Session and CSRF gate for the browser adapter.
@@ -21,10 +23,11 @@ import tk.vhhg.choredebt.log.LogContext
  * - Resolves [WebUser] via [readUser][WebAuthSupport.readUser]
  *   and stores it as request attribute [WebAuthSupport.USER_ATTR].
  * - Anonymous access is allowed only on [PUBLIC_PATHS] and for looking at
- *   an invitation; other paths redirect to `/` and are opened after login. HTMX gets `HX-Redirect` instead, otherwise it would swap the login
- *   page into the current panel, and the event stream gets `401`.
+ *   an invitation; other paths redirect to `/` and are opened after login.
+ *   HTMX gets `HX-Redirect` instead, otherwise it would swap the login page
+ *   into the current panel, and the event stream gets `401`.
  * - Marks pages as private: they are never stored by caches and never framed.
- * - After the handler, adds `currentUser`, `csrfToken`, and
+ * - After the handler, adds `currentUser`, `csrfToken`, `pushKey`, and
  *   `nav` to the Thymeleaf model. Redirects are left alone: Spring would
  *   append those values to the target URL.
  *
@@ -32,6 +35,7 @@ import tk.vhhg.choredebt.log.LogContext
 @Component
 class WebAuthInterceptor(
     private val auth: WebAuthSupport,
+    private val push: PushDeliveryPort = NoOpPushDeliveryPort,
 ) : HandlerInterceptor {
 
     private val log = KotlinLogging.logger {}
@@ -81,7 +85,7 @@ class WebAuthInterceptor(
     }
 
     /**
-     * Expose the signed-in user, CSRF token, and current path to the view.
+     * Expose the signed-in user, CSRF token, push key, and current path to the view.
      *
      * @param request current request.
      * @param response current response.
@@ -97,6 +101,7 @@ class WebAuthInterceptor(
         if (modelAndView == null || modelAndView.viewName?.startsWith("redirect:") == true) return
         modelAndView.addObject("currentUser", request.getAttribute(WebAuthSupport.USER_ATTR) as? WebUser)
         modelAndView.addObject("csrfToken", auth.csrfToken(request, response))
+        modelAndView.addObject("pushKey", push.publicKey)
         modelAndView.addObject("nav", request.requestURI)
     }
 
@@ -135,6 +140,7 @@ class WebAuthInterceptor(
         path.startsWith("/app/chores/settings") -> AppMarkers.SETTINGS
         path.startsWith("/app/chores") || path.startsWith("/app/leaderboard") -> AppMarkers.CHORE
         path.startsWith("/app/profile") -> AppMarkers.SETTINGS
+        path.startsWith("/app/push") -> AppMarkers.PUSH
         path.startsWith("/app/debts") -> AppMarkers.DEBT
         else -> AppMarkers.AUTH
     }

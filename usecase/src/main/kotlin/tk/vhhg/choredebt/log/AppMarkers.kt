@@ -17,4 +17,5 @@ object AppMarkers {
     val TELEGRAM: Marker = KMarkerFactory.getMarker("TELEGRAM")
     val JOB: Marker = KMarkerFactory.getMarker("JOB")
     val LIVE: Marker = KMarkerFactory.getMarker("LIVE")
+    val PUSH: Marker = KMarkerFactory.getMarker("PUSH")
 }

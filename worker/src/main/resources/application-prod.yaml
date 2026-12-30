@@ -23,6 +23,9 @@ spring:
   lifecycle:
     timeout-per-shutdown-phase: 20s
 
+app:
+  public-url: ${APP_PUBLIC_URL}
+
 bot:
   name: ${BOT_NAME:choredebt}
 

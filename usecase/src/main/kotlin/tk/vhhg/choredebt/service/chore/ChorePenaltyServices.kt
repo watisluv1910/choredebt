@@ -17,8 +17,12 @@ import tk.vhhg.choredebt.port.DebtRepository
 import tk.vhhg.choredebt.port.GroupChoreSettingsRepository
 import tk.vhhg.choredebt.port.GroupDebtsChangedPort
 import tk.vhhg.choredebt.port.NoOpGroupDebtsChangedPort
+import tk.vhhg.choredebt.port.NoOpPushDeliveryPort
 import tk.vhhg.choredebt.port.PersonRepository
+import tk.vhhg.choredebt.port.PushDeliveryPort
+import tk.vhhg.choredebt.service.PushFormatter
 import tk.vhhg.choredebt.service.notifyGroupDebtsChanged
+import tk.vhhg.choredebt.service.pushAfterCommit
 import java.time.Clock
 import java.time.Instant
 
@@ -156,6 +160,7 @@ class EvaluateChorePenaltiesService(
     private val personRepository: PersonRepository,
     private val punishmentService: PunishmentService,
     private val clock: Clock,
+    private val push: PushDeliveryPort = NoOpPushDeliveryPort,
     private val ledger: ChorePenaltyLedger = AlwaysClaimChorePenaltyLedger,
 ) {
 
@@ -165,7 +170,8 @@ class EvaluateChorePenaltiesService(
      * Fine the assignee of each overdue open event toward every other group member.
      *
      * Returns immediately when the group penalty flag is off. Each successful
-     * [PunishmentService] call counts as one created fine.
+     * [PunishmentService] call counts as one created fine. The assignee is told
+     * on their devices.
      *
      * @param groupId group whose open events are evaluated.
      *
@@ -187,6 +193,7 @@ class EvaluateChorePenaltiesService(
             if (chore.archived || !chore.punishable || !chore.penaltyEnabled) continue
             if (!ChoreRules.isOverdue(event.assignedAt, now, chore.overdueAfterDays)) continue
             if (!ledger.tryClaim(event.id, today)) continue
+            val before = created
             for (other in members) {
                 if (other.id == event.assignedPersonId) continue
                 if (punishmentService(
@@ -198,6 +205,13 @@ class EvaluateChorePenaltiesService(
                 ) {
                     created++
                 }
+            }
+            if (created > before) {
+                pushAfterCommit(
+                    push,
+                    listOf(event.assignedPersonId),
+                    PushFormatter.fine(chore.name, chore.id.value, chore.penaltyAmountCents),
+                )
             }
         }
         log.info(AppMarkers.JOB) { "penalties evaluated group=${groupId.value} created=$created" }

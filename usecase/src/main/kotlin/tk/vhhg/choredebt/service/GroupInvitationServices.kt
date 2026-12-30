@@ -14,7 +14,9 @@ import tk.vhhg.choredebt.port.ChoreRepository
 import tk.vhhg.choredebt.port.GroupInvitationRepository
 import tk.vhhg.choredebt.port.GroupMembersChangedPort
 import tk.vhhg.choredebt.port.NoOpGroupMembersChangedPort
+import tk.vhhg.choredebt.port.NoOpPushDeliveryPort
 import tk.vhhg.choredebt.port.PersonRepository
+import tk.vhhg.choredebt.port.PushDeliveryPort
 import java.time.Clock
 
 /**
@@ -105,6 +107,7 @@ class JoinGroupService(
     private val eventRepository: ChoreEventRepository,
     private val clock: Clock,
     private val liveUpdates: GroupMembersChangedPort = NoOpGroupMembersChangedPort,
+    private val push: PushDeliveryPort = NoOpPushDeliveryPort,
 ) {
 
     private val log = KotlinLogging.logger {}
@@ -115,7 +118,8 @@ class JoinGroupService(
      * Only a person who is alone in their group can move: debts and chores are
      * shared, so leaving other people would break their balances. The left group
      * is empty afterwards, so its chores are archived and its invitation is
-     * removed. Live-update listeners are notified only after a successful commit.
+     * removed. Live-update listeners and devices of the new neighbours are
+     * notified only after a successful commit.
      *
      * @param personId person who accepts.
      * @param token    unguessable part of the link.
@@ -141,9 +145,11 @@ class JoinGroupService(
             eventRepository.deleteOpen(chore.id)
         }
         invitationRepository.revoke(person.groupId)
+        val neighbours = personRepository.getPeopleInGroup(invitation.groupId).map { it.id }
         personRepository.moveToGroup(personId, invitation.groupId)
         LogContext.setGroup(invitation.groupId)
         notifyGroupMembersChanged(liveUpdates, invitation.groupId, refreshSplitter = true)
+        pushAfterCommit(push, neighbours, PushFormatter.memberJoined(person))
         log.info(AppMarkers.AUTH) {
             "joined person=${personId.value} from=${person.groupId.value} group=${invitation.groupId.value}"
         }

@@ -39,7 +39,7 @@ class ChoreServicesTest {
     private val assign = AssignDueChoresService(
         chores, events, settings, LowestScoreThenFirstPicker, clock,
     )
-    private val take = TakeChoreEventService(events, people)
+    private val take = TakeChoreEventService(chores, events, people)
     private val complete = CompleteChoreEventsService(
         chores, events, assign, settings, people, clock,
     )

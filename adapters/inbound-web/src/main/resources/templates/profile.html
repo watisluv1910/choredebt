@@ -92,6 +92,36 @@
         </div>
       </div>
     </section>
+    <section class="panel">
+      <div class="panel-header">
+        <div class="panel-heading">
+          <h2 class="panel-title"><span class="panel-icon" aria-hidden="true">📱</span>Приложение</h2>
+          <p class="panel-description">ChoreDebt на экране телефона или компьютера</p>
+        </div>
+      </div>
+      <div class="panel-body">
+        <div class="profile-participation">
+          <span>
+            <strong>Установка</strong>
+            <small data-install-status>Откройте меню браузера и выберите «Установить» или «Добавить на главный экран»</small>
+          </span>
+          <button class="secondary" type="button" data-install hidden>Установить</button>
+        </div>
+        <div class="profile-participation" th:if="${pushKey != null}">
+          <span>
+            <strong>Уведомления</strong>
+            <small data-push-status>Новые долги, дела и напоминания на этом устройстве</small>
+          </span>
+          <button class="toggle-button participation-toggle" type="button" data-push disabled
+                  role="switch" aria-checked="false" aria-label="Уведомления на этом устройстве">
+            <span class="participation-toggle-track" aria-hidden="true">
+              <span class="participation-toggle-knob"></span>
+            </span>
+            <span data-push-label>Выключены</span>
+          </button>
+        </div>
+      </div>
+    </section>
     <section class="panel" id="profile-group" data-live="members">
       <div class="panel-header">
         <div class="panel-heading">

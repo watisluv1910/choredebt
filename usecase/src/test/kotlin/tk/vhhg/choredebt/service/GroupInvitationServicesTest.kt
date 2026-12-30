@@ -49,7 +49,8 @@ class GroupInvitationServicesTest {
 
     private val issue = IssueGroupInvitationService(invitations, people, clock, liveUpdates)
     private val preview = PreviewGroupInvitationService(invitations, people, clock)
-    private val join = JoinGroupService(invitations, people, chores, events, clock, liveUpdates)
+    private val push = RecordingPushDeliveryPort()
+    private val join = JoinGroupService(invitations, people, chores, events, clock, liveUpdates, push)
 
     @Test
     fun currentInvitationIsStableUntilReplaced() {
@@ -82,6 +83,7 @@ class GroupInvitationServicesTest {
 
         assertEquals(4, people.getPeopleInGroup(GroupId(1)).size)
         assertEquals(listOf(GroupId(1) to true, GroupId(1) to true), changes)
+        assertEquals(listOf(1, 2, 1, 2, 3).map(::PersonId), push.recipients)
         assertEquals(JoinGroupResult.AlreadyMember, join(PersonId(3), token))
     }
 

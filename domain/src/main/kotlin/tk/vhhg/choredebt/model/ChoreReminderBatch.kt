@@ -10,6 +10,7 @@ package tk.vhhg.choredebt.model
  * - `personalTodos` – todo text keyed by Telegram user id.
  * - `overdueMessage` – overdue nag text (mentions fines when group penalties are on).
  * - `inactiveMessage` – people who have chores but none active.
+ * - `pushReminders` – one notification per person with open chores.
  *
  */
 data class ChoreReminderBatch(
@@ -19,4 +20,5 @@ data class ChoreReminderBatch(
     val personalTodos: Map<Long, String>,
     val overdueMessage: String?,
     val inactiveMessage: String?,
+    val pushReminders: Map<PersonId, PushMessage> = emptyMap(),
 )

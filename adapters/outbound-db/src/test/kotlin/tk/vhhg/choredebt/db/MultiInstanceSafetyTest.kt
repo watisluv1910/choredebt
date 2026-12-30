@@ -152,7 +152,7 @@ class MultiInstanceSafetyTest(
         assertTrue(completed.await(10, TimeUnit.SECONDS))
 
         val taken = tx.execute {
-            tk.vhhg.choredebt.service.chore.TakeChoreEventService(eventRepo, personRepo)(people[1], event.id)
+            tk.vhhg.choredebt.service.chore.TakeChoreEventService(choreRepo, eventRepo, personRepo)(people[1], event.id)
         }
         completion.join()
 

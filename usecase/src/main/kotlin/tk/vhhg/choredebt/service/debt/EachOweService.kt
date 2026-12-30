@@ -10,8 +10,12 @@ import tk.vhhg.choredebt.model.*
 import tk.vhhg.choredebt.port.DebtRepository
 import tk.vhhg.choredebt.port.GroupDebtsChangedPort
 import tk.vhhg.choredebt.port.NoOpGroupDebtsChangedPort
+import tk.vhhg.choredebt.port.NoOpPushDeliveryPort
 import tk.vhhg.choredebt.port.PersonRepository
+import tk.vhhg.choredebt.port.PushDeliveryPort
+import tk.vhhg.choredebt.service.PushFormatter
 import tk.vhhg.choredebt.service.notifyGroupDebtsChanged
+import tk.vhhg.choredebt.service.pushAfterCommit
 import java.time.Instant
 import kotlin.math.sign
 
@@ -21,7 +25,8 @@ import kotlin.math.sign
  * Persists [DebtOperation]s inside a single transaction id, classifying each as
  * [OperationType.DEBT] or [OperationType.RETURN] from the current pair balance.
  * When a payment crosses zero, a closing return and a new debt are both stored.
- * Live-update listeners are notified only after a successful commit.
+ * Live-update listeners and the counterparts' devices are notified only after a
+ * successful commit.
  *
  */
 @Service
@@ -29,6 +34,7 @@ class EachOweService(
     private val debtRepository: DebtRepository,
     private val personRepository: PersonRepository,
     private val liveUpdates: GroupDebtsChangedPort = NoOpGroupDebtsChangedPort,
+    private val push: PushDeliveryPort = NoOpPushDeliveryPort,
 ) {
 
     private val log = KotlinLogging.logger {}
@@ -68,10 +74,11 @@ class EachOweService(
             log.debug(AppMarkers.DEBT) { "each-owe skipped zero amount person=${personId.value}" }
             return Transaction(obligors.size, 0, 0, listOf())
         }
-        val groupId = personRepository[personId]?.groupId ?: run {
+        val actor = personRepository[personId] ?: run {
             log.warn(AppMarkers.DEBT) { "each-owe no group person=${personId.value}" }
             return null
         }
+        val groupId = actor.groupId
         LogContext.setGroup(groupId)
         val counterparts = obligors.distinct()
         val members = personRepository.getPeopleInGroup(groupId).map { it.id }.toSet()
@@ -146,6 +153,9 @@ class EachOweService(
         }
         if (result.isNotEmpty()) {
             notifyGroupDebtsChanged(liveUpdates, groupId)
+            result.byCounterpart(personId).forEach { (counterpart, operations) ->
+                pushAfterCommit(push, listOf(counterpart), PushFormatter.debt(actor, operations))
+            }
         }
         log.info(AppMarkers.DEBT) {
             "each-owe stored person=${personId.value} tx=$txId ops=${result.size} amount=$amount"

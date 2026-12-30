@@ -175,7 +175,7 @@ class ChoreSettingsPageController(
                 chore.id,
                 members.associate { PersonId(it) to true },
             )
-            assignDueChoresService(chore.groupId)
+            assignDueChoresService(chore.groupId, user.personId)
         }
         return back(sort, sortExpanded, notice = "created")
     }
@@ -231,7 +231,7 @@ class ChoreSettingsPageController(
         val selected = members.orEmpty().map(::PersonId).toSet()
         val all = getGroupService(user.personId).associate { it.id to (it.id in selected) }
         setChoreResponsibilitiesService(user.personId, updated.id, all)
-        assignDueChoresService(updated.groupId)
+        assignDueChoresService(updated.groupId, user.personId)
         return back(sort, sortExpanded, notice = "updated")
     }
 

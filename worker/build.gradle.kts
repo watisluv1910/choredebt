@@ -12,6 +12,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation(project(":adapters:inbound-tg"))
     implementation(project(":adapters:outbound-db"))
+    implementation(project(":adapters:outbound-push"))
     implementation(project(":usecase"))
     implementation(project(":domain"))
     implementation("org.springframework.boot:spring-boot-starter")

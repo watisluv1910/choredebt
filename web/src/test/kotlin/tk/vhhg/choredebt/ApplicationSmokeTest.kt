@@ -52,6 +52,7 @@ class ApplicationSmokeTest(
             "/app/chores",
             "/app/leaderboard",
             "/app/chores/settings",
+            "/app/personal",
             "/app/profile",
         ).forEach { path ->
             mockMvc.perform(get(path))
@@ -83,6 +84,22 @@ class ApplicationSmokeTest(
         mockMvc.perform(get("/invite/unknown"))
             .andExpect(status().isOk)
             .andExpect(content().string(containsString("Приглашение больше не действует")))
+    }
+
+    @Test
+    fun installedAppFilesArePublicAndRevalidated() {
+        mapOf(
+            "/sw.js" to "text/javascript",
+            "/manifest.json" to "application/json",
+            "/offline.html" to "text/html",
+            "/icons/icon-192.png" to "image/png",
+            "/css/app.css" to "text/css",
+        ).forEach { (path, type) ->
+            mockMvc.perform(get(path))
+                .andExpect(status().isOk)
+                .andExpect(content().contentTypeCompatibleWith(type))
+                .andExpect(header().string("Cache-Control", "no-cache"))
+        }
     }
 
     @Test

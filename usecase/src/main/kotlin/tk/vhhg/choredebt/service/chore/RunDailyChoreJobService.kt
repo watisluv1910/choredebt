@@ -5,7 +5,9 @@ import org.springframework.stereotype.Service
 import tk.vhhg.choredebt.log.AppMarkers
 import tk.vhhg.choredebt.model.ChoreReminderBatch
 import tk.vhhg.choredebt.port.GroupChoreSettingsRepository
+import tk.vhhg.choredebt.port.NoOpPushDeliveryPort
 import tk.vhhg.choredebt.port.NoOpReminderDeliveryPort
+import tk.vhhg.choredebt.port.PushDeliveryPort
 import tk.vhhg.choredebt.port.ReminderDeliveryPort
 
 /**
@@ -14,13 +16,15 @@ import tk.vhhg.choredebt.port.ReminderDeliveryPort
  * Each group runs in its own transaction via [ProcessOneGroupDailyJobService]
  * (`FOR UPDATE SKIP LOCKED`). Reminder delivery happens **after** that
  * transaction commits and `lastReminderLocalDate` is claimed, so a Telegram
- * failure cannot cause a second send the same day.
+ * failure cannot cause a second send the same day. Notifications on devices do
+ * not depend on Telegram.
  */
 @Service
 class RunDailyChoreJobService(
     private val settingsRepository: GroupChoreSettingsRepository,
     private val processOneGroupDailyJobService: ProcessOneGroupDailyJobService,
     private val reminderDeliveryPort: ReminderDeliveryPort = NoOpReminderDeliveryPort,
+    private val push: PushDeliveryPort = NoOpPushDeliveryPort,
 ) {
 
     private val log = KotlinLogging.logger {}
@@ -40,6 +44,7 @@ class RunDailyChoreJobService(
         val batches = mutableListOf<ChoreReminderBatch>()
         for (groupId in groupIds) {
             val batch = processOneGroupDailyJobService(groupId) ?: continue
+            batch.pushReminders.forEach { (personId, message) -> push.deliver(listOf(personId), message) }
             try {
                 reminderDeliveryPort.deliver(batch)
                 batches += batch

@@ -2,6 +2,7 @@ package tk.vhhg.choredebt.service.debt
 
 import tk.vhhg.choredebt.model.DebtOperation
 import tk.vhhg.choredebt.model.HistoryTransaction
+import tk.vhhg.choredebt.model.PersonId
 
 /**
  * Assemble a [HistoryTransaction] from operations that share one transaction id.
@@ -22,3 +23,13 @@ internal fun List<DebtOperation>.toHistoryTransaction(): HistoryTransaction? {
         operations = ordered,
     )
 }
+
+/**
+ * Group operations by the person on the other side of `personId`.
+ *
+ * @param personId one side of every operation.
+ *
+ * @return counterpart id to their operations.
+ */
+internal fun List<DebtOperation>.byCounterpart(personId: PersonId): Map<PersonId, List<DebtOperation>> =
+    groupBy { if (it.person1.id == personId) it.person2.id else it.person1.id }

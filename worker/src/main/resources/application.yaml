@@ -7,3 +7,8 @@ logging:
   level:
     root: WARN
     tk.vhhg.choredebt: INFO
+app:
+  public-url: ${APP_PUBLIC_URL:http://localhost:8080}
+push:
+  public-key: ${PUSH_PUBLIC_KEY:}
+  private-key: ${PUSH_PRIVATE_KEY:}

@@ -3,9 +3,12 @@ package tk.vhhg.choredebt.service
 import org.springframework.transaction.support.TransactionSynchronization
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import tk.vhhg.choredebt.model.GroupId
+import tk.vhhg.choredebt.model.PersonId
+import tk.vhhg.choredebt.model.PushMessage
 import tk.vhhg.choredebt.port.GroupChoresChangedPort
 import tk.vhhg.choredebt.port.GroupDebtsChangedPort
 import tk.vhhg.choredebt.port.GroupMembersChangedPort
+import tk.vhhg.choredebt.port.PushDeliveryPort
 
 /**
  * Invoke [GroupDebtsChangedPort.onGroupDebtsChanged] only after a successful commit.
@@ -19,15 +22,7 @@ import tk.vhhg.choredebt.port.GroupMembersChangedPort
  * @param groupId group whose debt views should refresh.
  */
 internal fun notifyGroupDebtsChanged(port: GroupDebtsChangedPort, groupId: GroupId) {
-    if (TransactionSynchronizationManager.isSynchronizationActive()) {
-        TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
-            override fun afterCommit() {
-                port.onGroupDebtsChanged(groupId)
-            }
-        })
-    } else {
-        port.onGroupDebtsChanged(groupId)
-    }
+    runAfterCommit { port.onGroupDebtsChanged(groupId) }
 }
 
 /**
@@ -42,15 +37,7 @@ internal fun notifyGroupDebtsChanged(port: GroupDebtsChangedPort, groupId: Group
  * @param groupId group whose chore views should refresh.
  */
 internal fun notifyGroupChoresChanged(port: GroupChoresChangedPort, groupId: GroupId) {
-    if (TransactionSynchronizationManager.isSynchronizationActive()) {
-        TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
-            override fun afterCommit() {
-                port.onGroupChoresChanged(groupId)
-            }
-        })
-    } else {
-        port.onGroupChoresChanged(groupId)
-    }
+    runAfterCommit { port.onGroupChoresChanged(groupId) }
 }
 
 /**
@@ -70,13 +57,29 @@ internal fun notifyGroupMembersChanged(
     groupId: GroupId,
     refreshSplitter: Boolean,
 ) {
+    runAfterCommit { port.onGroupMembersChanged(groupId, refreshSplitter) }
+}
+
+/**
+ * Hand a notification to [PushDeliveryPort.deliver] only after a successful commit.
+ *
+ * Nothing happens without recipients.
+ *
+ * @param port       push adapter.
+ * @param recipients people to notify.
+ * @param message    text and target page.
+ */
+internal fun pushAfterCommit(port: PushDeliveryPort, recipients: Collection<PersonId>, message: PushMessage) {
+    if (recipients.isEmpty()) return
+    runAfterCommit { port.deliver(recipients, message) }
+}
+
+private fun runAfterCommit(action: () -> Unit) {
     if (TransactionSynchronizationManager.isSynchronizationActive()) {
         TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
-            override fun afterCommit() {
-                port.onGroupMembersChanged(groupId, refreshSplitter)
-            }
+            override fun afterCommit() = action()
         })
     } else {
-        port.onGroupMembersChanged(groupId, refreshSplitter)
+        action()
     }
 }

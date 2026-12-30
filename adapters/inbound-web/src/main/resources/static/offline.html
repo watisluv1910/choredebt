@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ChoreDebt</title>
+    <script>
+        try {
+            let saved = localStorage.getItem("choredebt-theme");
+            if (saved) document.documentElement.dataset.theme = saved;
+        } catch (_) {
+        }
+    </script>
+    <link rel="stylesheet" href="/css/fonts.css">
+    <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+<main class="page-shell">
+  <section class="panel auth-panel">
+    <div class="panel-header">
+      <div class="panel-heading">
+        <h1 class="panel-title"><span class="panel-icon" aria-hidden="true">📡</span>Нет соединения</h1>
+        <p class="panel-description">Проверьте интернет. Страница откроется сама, когда связь появится</p>
+      </div>
+    </div>
+    <div class="panel-body">
+      <button class="primary-button" type="button" id="retry">Попробовать ещё раз</button>
+    </div>
+  </section>
+</main>
+<script>
+    function retry() {
+        location.reload();
+    }
+
+    document.getElementById("retry").addEventListener("click", retry);
+    window.addEventListener("online", retry);
+</script>
+</body>
+</html>
