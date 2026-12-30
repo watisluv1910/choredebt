@@ -8,9 +8,12 @@
     <header th:replace="~{fragments/shell :: header}"></header>
     <div class="stack">
         <p class="message is-ok settings-toast" role="status"
+           th:if="${settingsNotice == 'created'}">Дело создано</p>
+        <p class="message is-ok settings-toast" role="status"
            th:if="${settingsNotice == 'updated'}">Дело изменено</p>
         <p class="message is-ok settings-toast" role="status"
            th:if="${settingsNotice == 'archived'}">Дело удалено</p>
+        <p class="error" role="alert" th:if="${settingsError}" th:text="${settingsError}"></p>
         <section class="panel">
             <details class="settings-disclosure">
                 <summary class="panel-header settings-disclosure-summary">
@@ -24,8 +27,10 @@
                         <input type="hidden" name="_csrf" th:value="${csrfToken}">
                         <input type="hidden" name="sort" th:value="${sort}">
                         <input type="hidden" name="sortExpanded" th:value="${sortExpanded}">
-                        <label class="field"><span>Код</span><input name="code" required placeholder="trash"></label>
-                        <label class="field"><span>Название</span><input name="name" required></label>
+                        <label class="field"><span>Код</span><input name="code" required maxlength="32" placeholder="trash"
+                                                                      pattern="\s*[A-Za-z][A-Za-z0-9_\-]*\s*"
+                                                                      title="Латинские буквы, цифры, «-» и «_», первая — буква"></label>
+                        <label class="field"><span>Название</span><input name="name" required maxlength="255"></label>
                         <label class="field">
                             <span>Тип</span>
                             <select name="kind" data-chore-kind>
@@ -36,7 +41,7 @@
                         </label>
                         <label class="field" data-schedule-field="INTERVAL">
                             <span>Период, дни</span>
-                            <input name="periodDays" type="number" min="1" value="7">
+                            <input name="periodDays" type="number" min="1" max="3650" value="7">
                         </label>
                         <div class="field" data-schedule-field="WEEKDAY_ALIGNED" hidden>
                             <span>Дни недели</span>
@@ -53,6 +58,19 @@
                                 </div>
                             </details>
                         </div>
+                        <label class="field">
+                            <span>Просрочено через, дни</span>
+                            <input name="overdueAfterDays" type="number" min="1" max="3650" value="7">
+                        </label>
+                        <label class="field-check">
+                            <input type="checkbox" name="penaltyEnabled" value="true">
+                            <span>Штраф за каждый день просрочки</span>
+                        </label>
+                        <label class="field">
+                            <span>Сумма штрафа каждому участнику</span>
+                            <input name="penaltyAmount" inputmode="decimal" autocomplete="off" value="200">
+                        </label>
+                        <p class="hint">Штрафы начисляются, только если они включены и в профиле</p>
                         <div class="chore-responsibilities">
                             <span class="chore-section-label">Ответственные</span>
                             <ul class="choice-list">
@@ -130,8 +148,12 @@
                         <input type="hidden" name="sortExpanded" th:value="${sortExpanded}">
                         <input type="hidden" name="choreId"
                                th:value="${T(tk.vhhg.choredebt.web.WebFormats).choreId(chore)}">
-                        <label class="field"><span>Код</span><input name="code" th:value="${chore.code}"></label>
-                        <label class="field"><span>Название</span><input name="name" th:value="${chore.name}"></label>
+                        <label class="field"><span>Код</span><input name="code" required maxlength="32"
+                                                                      pattern="\s*[A-Za-z][A-Za-z0-9_\-]*\s*"
+                                                                      title="Латинские буквы, цифры, «-» и «_», первая — буква"
+                                                                      th:value="${chore.code}"></label>
+                        <label class="field"><span>Название</span><input name="name" required maxlength="255"
+                                                                           th:value="${chore.name}"></label>
                         <label class="field">
                             <span>Тип</span>
                             <select name="kind" data-chore-kind>
@@ -149,7 +171,7 @@
                         <label class="field" data-schedule-field="INTERVAL"
                                th:hidden="${chore.schedule.kind.name() != 'INTERVAL'}">
                             <span>Период, дни</span>
-                            <input name="periodDays" type="number" min="1"
+                            <input name="periodDays" type="number" min="1" max="3650"
                                    th:value="${T(tk.vhhg.choredebt.web.WebFormats).chorePeriodDays(chore)}">
                         </label>
                         <div class="field" data-schedule-field="WEEKDAY_ALIGNED"
@@ -175,6 +197,21 @@
                                 </div>
                             </details>
                         </div>
+                        <label class="field">
+                            <span>Просрочено через, дни</span>
+                            <input name="overdueAfterDays" type="number" min="1" max="3650"
+                                   th:value="${chore.overdueAfterDays}">
+                        </label>
+                        <label class="field-check">
+                            <input type="checkbox" name="penaltyEnabled" value="true"
+                                   th:checked="${chore.penaltyEnabled}">
+                            <span>Штраф за каждый день просрочки</span>
+                        </label>
+                        <label class="field">
+                            <span>Сумма штрафа каждому участнику</span>
+                            <input name="penaltyAmount" inputmode="decimal" autocomplete="off"
+                                   th:value="${T(tk.vhhg.choredebt.web.WebFormats).moneyInput(chore.penaltyAmountCents)}">
+                        </label>
                         <div class="chore-responsibilities">
                             <span class="chore-section-label">Ответственные</span>
                             <ul class="choice-list">

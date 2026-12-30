@@ -16,18 +16,20 @@ The project is organized into modules following hexagonal/clean architecture:
 
 - **`domain/`**: Core business entities, models, and repository interfaces
   - Models: `Person`, `DebtOperation`, `Transaction`, etc.
-  - Repository interfaces (ports): `PersonRepository`, `DebtRepository`, `AuthRepository`
+  - Ports: `PersonRepository`, `DebtRepository`, `AuthRepository`, `PushDeliveryPort`, …
   - Pure business logic, no framework dependencies
 
 - **`usecase/`**: Application services and business logic implementations
-  - Services: `GetGroupService`, `GetGroupPasswordService`, `GetHistoryService` (Telegram date-window),
+  - Services: `GetGroupService`, `JoinGroupService`, `GetHistoryService` (Telegram date-window),
     `GetHistoryPageService` / `GetHistoryTransactionService` / `GetLatestHistoryTransactionService`
     (DivKit history), balance/debt services
   - Orchestrates domain entities and repositories
   - Depends only on `domain/` module
 
-- **`web/`**: HTTP application (`ChoredebtWebApplication`) — inbound-web, inbound-rest, outbound-db
-- **`worker/`**: Telegram worker (`ChoredebtWorkerApplication`) — inbound-tg, outbound-db, daily chore job
+- **`web/`**: HTTP application (`ChoredebtWebApplication`) — inbound-web, inbound-rest, outbound-db,
+  outbound-keycloak, outbound-push
+- **`worker/`**: Telegram worker (`ChoredebtWorkerApplication`) — inbound-tg, outbound-db, outbound-push,
+  daily chore job
 
 Adapters depend on `usecase/`, not on each other. Classpath is the gate between
 web and worker: no `web`/`worker` Spring profiles.
@@ -52,6 +54,11 @@ web and worker: no `web`/`worker` Spring profiles.
   - `port/`: Repository interfaces
 
 - `usecase/src/main/kotlin/tk/vhhg/choredebt/service/`: Application services
+
+- `adapters/inbound-web/src/main/`: Browser UI
+  - `kotlin/.../web/`: Page controllers, `WebAuthInterceptor`, `WebFormats`
+  - `resources/templates/`: Thymeleaf pages; `fragments/shell.html` holds the common head and header
+  - `resources/static/`: `css/app.css`, one script per page, `js/live.js`, `js/pwa.js`, `sw.js`
 
 ## Build System
 
@@ -104,7 +111,7 @@ Exact paths and DTOs: read the controllers under `div/`.
 
 ### Authentication and custom URL schemes
 
-- Bearer tokens: `Authorization: Bearer <token>`
+- Bearer tokens issued by Keycloak: `Authorization: Bearer <token>`
 - Token install from UI: `choredebt://set-tokens?access=...&refresh=...`
 - Tab navigation: `choredebt://nav?tab=...`
 - Backend commands often go through download-style actions whose path is parsed by `DivCommand` (`command/param/value/...` with `encodeUri` on values)
@@ -125,6 +132,18 @@ Card-local `booleanVariable(...)` resets when the card JSON is replaced. State t
 - Shared visuals: `div/template/` (full `template`/`render` **or** simple `DivScope` extensions)
 - Mimic existing pages; keep business rules in usecase, not in DSL files
 
+## Browser UI in this project
+
+- Server-rendered Thymeleaf with HTMX and small scripts; no framework and no build step
+- The app is stateless: no `HttpSession`, no flash attributes. A `POST` redirects back with `?notice=` / `?error=`, or
+  returns an HTMX fragment
+- Every unsafe request carries the CSRF token: hidden `_csrf` field, or header `X-XSRF-TOKEN` from scripts
+- `PersonId`, `ChoreId`, and other value classes have mangled getters that Spring EL cannot read; use the helpers in
+  `WebFormats`
+- Mark a region that must refresh live with an `id` and `data-live="debts|chores|members"`
+- Raise the number in `CACHE` of `sw.js` after changing a file listed in its `OFFLINE_FILES`
+- Notification texts live in `PushFormatter`, debt sentences for every channel in `DebtFormatter`
+
 ## Development Workflow
 
 1. Study existing similar implementations
@@ -144,7 +163,8 @@ Card-local `booleanVariable(...)` resets when the card JSON is replaced. State t
 
 ## Testing
 
-- Prefer compilation and existing unit/controller tests under `adapters/inbound-rest/src/test`
+- Prefer compilation and existing unit/controller tests under `adapters/inbound-rest/src/test` and
+  `adapters/inbound-web/src/test`
 - Manual client checks may still be needed for visual/interaction behavior
 - Deprecation warnings from `DivScope.color` / `DivScope.url` are expected noise
 

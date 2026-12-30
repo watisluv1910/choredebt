@@ -1,5 +1,6 @@
 package tk.vhhg.choredebt.port
 
+import tk.vhhg.choredebt.model.Gender
 import tk.vhhg.choredebt.model.GroupId
 import tk.vhhg.choredebt.model.Person
 import tk.vhhg.choredebt.model.PersonId
@@ -7,8 +8,8 @@ import tk.vhhg.choredebt.model.PersonId
 /**
  * Persistence port for people in a group.
  *
- * Application services use this contract to load members and group join codes;
- * adapters implement it against storage.
+ * Application services use this contract to load members and change their
+ * membership; adapters implement it against storage.
  *
  */
 interface PersonRepository {
@@ -32,14 +33,13 @@ interface PersonRepository {
     operator fun get(personId: PersonId): Person?
 
     /**
-     * Persist a new person with the given password hash.
+     * Persist a new person.
      *
-     * @param person       person to insert; adapters assign the id.
-     * @param passwordHash stored password hash (already hashed).
+     * @param person person to insert; adapters assign the id.
      *
      * @return assigned [PersonId].
      */
-    fun add(person: Person, passwordHash: String): PersonId
+    fun add(person: Person): PersonId
 
     /**
      * Persist whether a person may receive chore assignments.
@@ -49,11 +49,34 @@ interface PersonRepository {
     fun setChoresActive(personId: PersonId, active: Boolean): Boolean = false
 
     /**
-     * Load the group password (join code) for `personId`'s group.
+     * Persist how a person is called.
      *
-     * @param personId member whose group's code is requested.
+     * @param personId person to update.
+     * @param name     display name.
+     * @param dative   Russian dative form of the name.
+     * @param gender   grammatical gender.
      *
-     * @return plaintext group password, or `null` if the person is unknown.
+     * @return `true` when the person exists and was updated.
      */
-    fun getGroupPassword(personId: PersonId): String?
+    fun updateProfile(personId: PersonId, name: String, dative: String, gender: Gender): Boolean = false
+
+    /**
+     * Serialize people who join or leave the given groups.
+     *
+     * The lock is held until the current transaction ends. Implementations
+     * without concurrent writers may ignore it.
+     *
+     * @param groupIds groups whose members are about to change.
+     */
+    fun lockMembers(groupIds: Set<GroupId>) = Unit
+
+    /**
+     * Move a person to another group.
+     *
+     * @param personId person to move.
+     * @param groupId  group to join.
+     *
+     * @return `true` when the person exists and was moved.
+     */
+    fun moveToGroup(personId: PersonId, groupId: GroupId): Boolean = false
 }

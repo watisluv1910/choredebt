@@ -5,50 +5,21 @@
 </head>
 <body>
 <main class="page-shell">
-  <header class="hero">
-    <div class="brand">
-      <div class="brand-mark" aria-hidden="true">✨</div>
-      <div>
-        <p class="eyebrow">Наш дом</p>
-        <h1 th:text="${mode == 'register'} ? 'Регистрация' : (${mode == 'restore'} ? 'Восстановление' : 'Вход')">Вход</h1>
-        <p class="subtitle">Долги и домашние дела в одном месте.</p>
-      </div>
-    </div>
-    <div class="header-controls">
-      <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Переключить тему" title="Переключить тему" hidden>
-        <span class="theme-icon" id="theme-icon" aria-hidden="true">☀</span>
-      </button>
-    </div>
-  </header>
+  <header th:replace="~{fragments/shell :: guest-header('Вход')}"></header>
   <section class="panel auth-panel">
     <div class="panel-header">
       <div class="panel-heading">
-        <h2 class="panel-title">
-          <span class="panel-icon" aria-hidden="true">🔑</span>
-          <span th:text="${mode == 'register'} ? 'Новый аккаунт' : (${mode == 'restore'} ? 'Новый пароль' : 'Войти')">Войти</span>
-        </h2>
-        <p class="panel-description"
-           th:text="${mode == 'register'} ? 'Создайте аккаунт и присоединитесь к группе' : (${mode == 'restore'} ? 'Задайте новый пароль с помощью кода группы' : 'Введите данные своей учётной записи')">
-          Введите данные своей учётной записи
-        </p>
+        <h2 class="panel-title"><span class="panel-icon" aria-hidden="true">🔑</span>Войти</h2>
+        <p class="panel-description">Откроется страница входа. Там же можно восстановить пароль</p>
       </div>
     </div>
     <div class="panel-body">
-      <p class="error" th:if="${error}" th:text="${error}"></p>
-      <form method="post" th:action="${mode == 'register'} ? '/register' : (${mode == 'restore'} ? '/restore' : '/login')">
-        <input type="hidden" name="_csrf" th:value="${csrfToken}">
-        <label class="field"><span>Имя пользователя</span><input name="username" required></label>
-        <label class="field"><span>Пароль</span><input name="password" type="password" required></label>
-        <label class="field" th:if="${mode != 'login'}"><span>Код группы</span><input name="groupPassword" th:required="${mode == 'restore'}"></label>
-        <div class="form-actions">
-          <button class="primary-button" type="submit">Продолжить</button>
-        </div>
-      </form>
-      <p class="auth-links">
-        <a href="/">Вход</a> ·
-        <a href="/register">Регистрация</a> ·
-        <a href="/restore">Восстановить пароль</a>
-      </p>
+      <p class="error" role="alert" th:if="${error}" th:text="${error}"></p>
+      <div class="auth-actions">
+        <a class="primary-button" href="/login">Войти</a>
+        <a class="secondary" href="/register">Создать аккаунт</a>
+      </div>
+      <p class="hint auth-hint">Чтобы попасть в группу к близким, попросите у них ссылку-приглашение</p>
     </div>
   </section>
 </main>

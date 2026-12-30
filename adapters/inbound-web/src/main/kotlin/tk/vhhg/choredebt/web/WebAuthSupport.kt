@@ -4,14 +4,18 @@ import jakarta.servlet.http.Cookie
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.stereotype.Component
+import tk.vhhg.choredebt.model.AuthResult
+import tk.vhhg.choredebt.model.BrowserLogin
 import tk.vhhg.choredebt.port.AuthRepository
+import java.security.MessageDigest
+import java.util.Base64
 
 /**
- * Cookie-based access/refresh tokens and double-submit CSRF for the browser adapter.
+ * Cookie-based access/refresh tokens, login state, and double-submit CSRF for the browser adapter.
  *
- * Access and refresh cookies are HTTP-only. The CSRF cookie is readable by
- * JavaScript. All cookies use path `/`, `SameSite=Lax`, a 7-day
- * max age (unless clearing), and `Secure` when
+ * Tokens come from the identity provider and are kept only in HTTP-only
+ * cookies, so any replica can serve any request. The CSRF cookie is readable by
+ * JavaScript. All cookies use `SameSite=Lax` and `Secure` when
  * [WebProperties.secureCookies] is `true`.
  *
  */
@@ -25,8 +29,9 @@ class WebAuthSupport(
      *
      * Tries [ACCESS] first. If that token is missing or invalid, uses
      * [REFRESH] to obtain a new pair, writes them, and extracts the user
-     * from the new access token. Returns `null` when neither cookie yields
-     * a session.
+     * from the new access token. Cookies of a session that is over are cleared;
+     * they are kept when the provider merely did not answer. Returns `null`
+     * when neither cookie yields a session.
      *
      * @param request incoming request.
      * @param response used to write rotated tokens.
@@ -38,9 +43,11 @@ class WebAuthSupport(
             authRepository.extractUsernameAndPersonId(token)?.let { return WebUser(it.second, it.first) }
         }
         val refresh = cookie(request, REFRESH) ?: return null
-        val pair = authRepository.refresh(refresh) ?: return null
-        writeTokens(response, pair.first, pair.second)
-        return authRepository.extractUsernameAndPersonId(pair.first)?.let { WebUser(it.second, it.first) }
+        val result = authRepository.refresh(refresh)
+        if (result == AuthResult.LoginExpired) clear(response)
+        val tokens = (result as? AuthResult.Success)?.tokens ?: return null
+        writeTokens(response, tokens.first, tokens.second)
+        return authRepository.extractUsernameAndPersonId(tokens.first)?.let { WebUser(it.second, it.first) }
     }
 
     /**
@@ -51,22 +58,94 @@ class WebAuthSupport(
      * @param refresh refresh token value.
      */
     fun writeTokens(response: HttpServletResponse, access: String, refresh: String) {
-        response.addCookie(tokenCookie(ACCESS, access, httpOnly = true))
-        response.addCookie(tokenCookie(REFRESH, refresh, httpOnly = true))
+        response.addCookie(newCookie(ACCESS, access))
+        response.addCookie(newCookie(REFRESH, refresh))
     }
 
     /**
-     * Expire access and refresh cookies (logout).
+     * End the provider session and expire access and refresh cookies (logout).
      *
+     * @param request incoming request.
      * @param response HTTP response.
      */
-    fun clear(response: HttpServletResponse) {
-        response.addCookie(tokenCookie(ACCESS, "", httpOnly = true, maxAge = 0))
-        response.addCookie(tokenCookie(REFRESH, "", httpOnly = true, maxAge = 0))
+    fun signOut(request: HttpServletRequest, response: HttpServletResponse) {
+        cookie(request, REFRESH)?.let(authRepository::logout)
+        clear(response)
+    }
+
+    /**
+     * Keep the secrets of a started login until the provider sends the browser back.
+     *
+     * @param response HTTP response.
+     * @param login login prepared by [tk.vhhg.choredebt.port.BrowserLoginPort.begin].
+     */
+    fun writeLogin(response: HttpServletResponse, login: BrowserLogin) {
+        val value = listOf(login.state, login.nonce, login.codeVerifier).joinToString(".")
+        response.addCookie(newCookie(LOGIN, value, maxAge = LOGIN_MAX_AGE, path = LOGIN_PATH))
+    }
+
+    /**
+     * Take the started login that matches the provider's answer; it can be used once.
+     *
+     * @param request incoming request.
+     * @param response used to expire the cookie.
+     * @param state `state` from the provider's answer.
+     *
+     * @return login secrets, or `null` when this browser did not start such a login.
+     */
+    fun takeLogin(request: HttpServletRequest, response: HttpServletResponse, state: String?): BrowserLogin? {
+        val parts = cookie(request, LOGIN)?.split('.') ?: return null
+        response.addCookie(newCookie(LOGIN, "", maxAge = 0, path = LOGIN_PATH))
+        if (parts.size != 3 || !sameValue(parts[0], state.orEmpty())) return null
+        return BrowserLogin(url = "", state = parts[0], nonce = parts[1], codeVerifier = parts[2])
+    }
+
+    /**
+     * Tell whether a page may be opened after login.
+     *
+     * Only pages of the app and invitations are accepted, so the login cannot
+     * be used to send somebody to another site. Spring would take braces for
+     * template variables of a redirect.
+     *
+     * @param page path with an optional query.
+     *
+     * @return `true` for an acceptable page.
+     */
+    fun isNextAllowed(page: String): Boolean = NEXT_PREFIXES.any(page::startsWith) && '{' !in page
+
+    /**
+     * Remember the page to open after login, if it is [acceptable][isNextAllowed].
+     *
+     * @param response HTTP response.
+     * @param page path with an optional query.
+     */
+    fun writeNext(response: HttpServletResponse, page: String) {
+        if (!isNextAllowed(page)) return
+        val value = Base64.getUrlEncoder().withoutPadding().encodeToString(page.toByteArray())
+        response.addCookie(newCookie(NEXT, value, maxAge = LOGIN_MAX_AGE))
+    }
+
+    /**
+     * Take the page remembered by [writeNext].
+     *
+     * @param request incoming request.
+     * @param response used to expire the cookie.
+     *
+     * @return remembered page, or `/app/debts`.
+     */
+    fun takeNext(request: HttpServletRequest, response: HttpServletResponse): String {
+        val value = cookie(request, NEXT) ?: return HOME
+        response.addCookie(newCookie(NEXT, "", maxAge = 0))
+        return runCatching { String(Base64.getUrlDecoder().decode(value)) }.getOrNull()
+            ?.takeIf(::isNextAllowed)
+            ?: HOME
     }
 
     /**
      * Return the existing CSRF cookie, or mint one and set [CSRF].
+     *
+     * The interceptor asks before and after the handler; a token minted for
+     * this request is remembered, so the page and the cookie always agree.
      *
      * @param request incoming request.
      * @param response used when a new token must be issued.
@@ -75,8 +154,10 @@ class WebAuthSupport(
      */
     fun csrfToken(request: HttpServletRequest, response: HttpServletResponse): String {
         cookie(request, CSRF)?.let { return it }
+        (request.getAttribute(CSRF_ATTR) as? String)?.let { return it }
         val token = java.util.UUID.randomUUID().toString()
-        response.addCookie(tokenCookie(CSRF, token, httpOnly = false))
+        request.setAttribute(CSRF_ATTR, token)
+        response.addCookie(newCookie(CSRF, token, httpOnly = false))
         return token
     }
 
@@ -98,12 +179,26 @@ class WebAuthSupport(
         ) return true
         val cookie = cookie(request, CSRF) ?: return false
         val submitted = request.getHeader("X-XSRF-TOKEN") ?: request.getParameter("_csrf") ?: return false
-        return cookie == submitted
+        return sameValue(cookie, submitted)
     }
 
-    private fun tokenCookie(name: String, value: String, httpOnly: Boolean, maxAge: Int = 7 * 24 * 3600): Cookie =
+    private fun clear(response: HttpServletResponse) {
+        response.addCookie(newCookie(ACCESS, "", maxAge = 0))
+        response.addCookie(newCookie(REFRESH, "", maxAge = 0))
+    }
+
+    private fun sameValue(expected: String, actual: String): Boolean =
+        MessageDigest.isEqual(expected.toByteArray(), actual.toByteArray())
+
+    private fun newCookie(
+        name: String,
+        value: String,
+        httpOnly: Boolean = true,
+        maxAge: Int = SESSION_MAX_AGE,
+        path: String = "/",
+    ): Cookie =
         Cookie(name, value).apply {
-            path = "/"
+            this.path = path
             isHttpOnly = httpOnly
             secure = webProperties.secureCookies
             this.maxAge = maxAge
@@ -123,7 +218,19 @@ class WebAuthSupport(
         const val REFRESH = "REFRESH_TOKEN"
         /** Non-HTTP-only CSRF cookie compared to `X-XSRF-TOKEN` / `_csrf`. */
         const val CSRF = "XSRF-TOKEN"
+        /** HTTP-only cookie with `state`, `nonce`, and PKCE verifier of a started login. */
+        const val LOGIN = "LOGIN_STATE"
+        /** HTTP-only cookie with the page to open after login. */
+        const val NEXT = "LOGIN_NEXT"
+        /** Page opened after login when no other was requested. */
+        const val HOME = "/app/debts"
         /** [HttpServletRequest] attribute holding [WebUser]. */
         const val USER_ATTR = "webUser"
+        private const val CSRF_ATTR = "webCsrfToken"
+        private const val LOGIN_PATH = "/login"
+        private const val LOGIN_MAX_AGE = 10 * 60
+        /** Same as the idle time of a session in the shipped Keycloak realm. */
+        private const val SESSION_MAX_AGE = 30 * 24 * 3600
+        private val NEXT_PREFIXES = listOf("/app/", "/invite/")
     }
 }

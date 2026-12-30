@@ -5,6 +5,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import tk.vhhg.choredebt.log.AppMarkers
 import tk.vhhg.choredebt.log.forLog
+import tk.vhhg.choredebt.model.DebtRules
 import tk.vhhg.choredebt.model.PersonId
 import tk.vhhg.choredebt.model.Transaction
 
@@ -20,7 +21,7 @@ class SplitDebtService(private val eachOwe: EachOweService) {
     /**
      * Split `amount` across `obligors` and record the resulting debts.
      *
-     * Each share is `amount / n` cents, plus one extra cent when the division has a remainder.
+     * Each share comes from [DebtRules.share]; a repeated id counts once.
      * [Transaction.totalAmount] is then set to the original `amount`.
      *
      * @param personId person creating the debt.
@@ -28,7 +29,7 @@ class SplitDebtService(private val eachOwe: EachOweService) {
      * @param amount   total amount in cents to split.
      * @param reason   free-text reason stored on every operation.
      *
-     * @return created transaction, or `null` if [EachOweService] rolled back.
+     * @return created transaction, or `null` if `obligors` is empty or [EachOweService] rejected it.
      */
     @Transactional
     operator fun invoke(
@@ -37,16 +38,20 @@ class SplitDebtService(private val eachOwe: EachOweService) {
         amount: Long,
         reason: String
     ): Transaction? {
-        val splitAmount = amount / obligors.size +
-                if (amount % obligors.size == 0L) 0L else 1L
+        val participants = obligors.distinct()
+        if (participants.isEmpty()) {
+            log.warn(AppMarkers.DEBT) { "split without obligors person=${personId.value}" }
+            return null
+        }
+        val splitAmount = DebtRules.share(amount, participants.size)
 
         log.debug(AppMarkers.DEBT) {
-            "split person=${personId.value} obligors=${obligors.size} amount=$amount share=$splitAmount reason=${reason.forLog()}"
+            "split person=${personId.value} obligors=${participants.size} amount=$amount share=$splitAmount reason=${reason.forLog()}"
         }
 
         val tx = eachOwe(
             personId,
-            obligors,
+            participants,
             splitAmount,
             reason
         )?.copy(totalAmount = amount)

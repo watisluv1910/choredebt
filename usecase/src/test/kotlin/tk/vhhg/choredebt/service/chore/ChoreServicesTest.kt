@@ -32,11 +32,14 @@ class ChoreServicesTest {
     private val debts = MockDebtRepository(groups, people)
     private val clock = Clock.fixed(Instant.parse("2026-01-10T12:00:00Z"), ZoneOffset.UTC)
 
-    private val create = CreateChoreService(chores, people)
+    private val create = CreateChoreService(chores, settings, people)
+    private val update = UpdateChoreService(chores, people)
+    private val archive = ArchiveChoreService(chores, events, people)
+    private val responsibles = GetChoreResponsiblesService(chores, people)
     private val assign = AssignDueChoresService(
         chores, events, settings, LowestScoreThenFirstPicker, clock,
     )
-    private val take = TakeChoreEventService(events, people)
+    private val take = TakeChoreEventService(chores, events, people)
     private val complete = CompleteChoreEventsService(
         chores, events, assign, settings, people, clock,
     )
@@ -266,6 +269,90 @@ class ChoreServicesTest {
         )
         assertFalse(chores.listResponsibilities(chore.id).first { it.personId == PersonId(1) }.active)
         assertTrue(chores.listResponsibilities(chore.id).first { it.personId == PersonId(2) }.active)
+    }
+
+    @Test
+    fun returningToChoresResumesOnlyOwnResponsibilities() {
+        val own = create(PersonId(1), ChoreDraft("plants", "Цветы", ChoreSchedule.continuous()))!!
+        val foreign = create(PersonId(1), ChoreDraft("trash", "Мусор", ChoreSchedule.continuous()))!!
+        setResponsibilities(PersonId(1), own.id, mapOf(PersonId(1) to true, PersonId(2) to false))
+        setResponsibilities(PersonId(1), foreign.id, mapOf(PersonId(1) to false, PersonId(2) to true))
+
+        assertTrue(setOwnActive(PersonId(1), false))
+        assertEquals(setOf(PersonId(1)), responsibles(PersonId(2))[own.id])
+        assertTrue(chores.listResponsibilities(own.id).none { it.active })
+
+        assertTrue(setOwnActive(PersonId(1), true))
+        assertTrue(chores.listResponsibilities(own.id).first { it.personId == PersonId(1) }.active)
+        assertFalse(chores.listResponsibilities(foreign.id).first { it.personId == PersonId(1) }.active)
+    }
+
+    @Test
+    fun createMakesTheGroupVisibleToTheDailyJob() {
+        assertTrue(settings.listGroupIds().isEmpty())
+        assertNotNull(create(PersonId(1), ChoreDraft("dust", "Пыль", ChoreSchedule.continuous())))
+        assertEquals(listOf(GroupId(1)), settings.listGroupIds())
+    }
+
+    @Test
+    fun createRejectsCodeOfAnActiveChore() {
+        val draft = ChoreDraft("dust", "Пыль", ChoreSchedule.continuous())
+        assertNotNull(create(PersonId(1), draft))
+        assertNull(create(PersonId(2), draft))
+    }
+
+    @Test
+    fun createBringsArchivedChoreBackWithEmptyRoster() {
+        val chore = seedOpenChore()
+        assertTrue(archive(PersonId(1), chore.id))
+
+        val restored = create(PersonId(2), ChoreDraft("bath", "Ванная комната", ChoreSchedule.continuous()))
+
+        assertEquals(chore.id, restored?.id)
+        assertEquals("Ванная комната", restored?.name)
+        assertEquals(false, restored?.archived)
+        assertTrue(chores.listResponsibilities(chore.id).isEmpty())
+        assertNull(events.findOpen(chore.id))
+    }
+
+    @Test
+    fun updateKeepsFieldsMissingFromTheDraft() {
+        val chore = create(
+            PersonId(1),
+            ChoreDraft(
+                "bath",
+                "Ванная",
+                ChoreSchedule.continuous(),
+                overdueAfterDays = 3,
+                missPrice = 5,
+                punishable = false,
+                penaltyEnabled = true,
+                penaltyAmountCents = 7_700,
+            ),
+        )!!
+
+        val updated = update(PersonId(1), chore.id, ChoreDraft("bath", "Душ", ChoreSchedule.continuous()))
+
+        assertEquals(chore.copy(name = "Душ"), updated)
+    }
+
+    @Test
+    fun archivedChoreCollectsNothing() {
+        val chore = seedOpenChore(assignedAt = Instant.parse("2025-12-01T00:00:00Z"), penaltyEnabled = true)
+        settings.save(settings.getOrCreate(GroupId(1)).copy(penaltyEnabled = true))
+        chores.update(chore.copy(archived = true))
+
+        assertEquals(0, missed(GroupId(1)))
+        assertEquals(0, penalties(GroupId(1)))
+        assertNull(dailyJob()().single().overdueMessage)
+    }
+
+    @Test
+    fun completedEventCannotBeTaken() {
+        val event = events.findOpen(seedOpenChore().id)!!
+        complete(PersonId(1), listOf(event.id))
+        assertNull(take(PersonId(2), event.id))
+        assertEquals(PersonId(1), events.find(event.id)?.completedBy)
     }
 
     @Test

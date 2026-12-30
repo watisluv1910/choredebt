@@ -128,12 +128,12 @@
             Отменить свою последнюю операцию
         </button>
     </div>
-    <dialog class="history-modal" id="history-cancel-dialog">
+    <dialog class="history-modal" id="history-cancel-dialog" data-live="debts">
         <div class="history-modal-body" th:if="${cancellable != null}">
             <strong>Отменить последнюю операцию?</strong>
             <p class="cancel-reason" th:if="${!#strings.isEmpty(cancellable[0].reason)}"
                th:text="${cancellable[0].reason}"></p>
-            <p class="history-value" th:text="${T(tk.vhhg.choredebt.web.WebFormats).addedAt(cancellable[0].createdAt)}">
+            <p class="history-value" th:text="${T(tk.vhhg.choredebt.web.WebFormats).addedAt(cancellable[0].createdAt, zone)}">
                 time</p>
             <ul class="history-ops">
                 <li th:each="op : ${cancellable}"
@@ -143,6 +143,7 @@
                   data-hx-post="/app/history/cancel" data-hx-target="#history-root" data-hx-swap="outerHTML"
                   data-hx-disabled-elt="find button[type=submit]">
                 <input type="hidden" name="_csrf" th:value="${csrfToken}">
+                <input type="hidden" name="transactionId" th:value="${cancellable[0].transactionId}">
                 <input type="hidden" name="author" th:value="${filter.authorRaw}">
                 <input type="hidden" name="participant" th:value="${filter.participantRaw}">
                 <input type="hidden" name="from" th:value="${filter.fromRaw}">
@@ -180,35 +181,37 @@
             </div>
             <p class="error" role="status" th:if="${cancelNotice == 'denied'}">Вы не можете отменить последнюю
                 операцию</p>
-            <div th:if="${page.items.isEmpty()}" class="empty-state">
-                <span aria-hidden="true">📭</span>
-                <th:block th:if="${filter.active}">Ничего не найдено</th:block>
-                <th:block th:unless="${filter.active}">История пуста</th:block>
+            <div id="history-operations" data-live="debts">
+                <div th:if="${page.items.isEmpty()}" class="empty-state">
+                    <span aria-hidden="true">📭</span>
+                    <th:block th:if="${filter.active}">Ничего не найдено</th:block>
+                    <th:block th:unless="${filter.active}">История пуста</th:block>
+                </div>
+                <ul class="history-list" th:unless="${page.items.isEmpty()}">
+                    <li class="history-card" th:each="tx : ${page.items}">
+                        <div class="history-block history-reason">
+                            <span class="history-label">Описание</span>
+                            <p class="history-value" th:text="${#strings.isEmpty(tx.reason) ? '—' : tx.reason}">причина</p>
+                        </div>
+                        <div class="history-block">
+                            <span class="history-label">Время добавления</span>
+                            <p class="history-value" th:text="${T(tk.vhhg.choredebt.web.WebFormats).addedAt(tx.createdAt, zone)}">
+                                time</p>
+                        </div>
+                        <div class="history-block">
+                            <span class="history-label">Операции</span>
+                            <ul class="history-ops">
+                                <li th:each="op : ${tx.operations}"
+                                    th:text="${T(tk.vhhg.choredebt.web.WebFormats).operationLine(op)}"></li>
+                            </ul>
+                        </div>
+                    </li>
+                </ul>
+                <p class="pager" th:if="${page.nextCursor != null}">
+                    <a class="nav-link"
+                       th:href="@{/app/history(cursor=${page.nextCursor}, author=${filter.authorRaw}, participant=${filter.participantRaw}, from=${filter.fromRaw}, to=${filter.toRaw}, expanded=${filter.expanded ? 1 : null})}">Дальше</a>
+                </p>
             </div>
-            <ul class="history-list" th:unless="${page.items.isEmpty()}">
-                <li class="history-card" th:each="tx : ${page.items}">
-                    <div class="history-block history-reason">
-                        <span class="history-label">Описание</span>
-                        <p class="history-value" th:text="${#strings.isEmpty(tx.reason) ? '—' : tx.reason}">причина</p>
-                    </div>
-                    <div class="history-block">
-                        <span class="history-label">Время добавления</span>
-                        <p class="history-value" th:text="${T(tk.vhhg.choredebt.web.WebFormats).addedAt(tx.createdAt)}">
-                            time</p>
-                    </div>
-                    <div class="history-block">
-                        <span class="history-label">Операции</span>
-                        <ul class="history-ops">
-                            <li th:each="op : ${tx.operations}"
-                                th:text="${T(tk.vhhg.choredebt.web.WebFormats).operationLine(op)}"></li>
-                        </ul>
-                    </div>
-                </li>
-            </ul>
-            <p class="pager" th:if="${page.nextCursor != null}">
-                <a class="nav-link"
-                   th:href="@{/app/history(cursor=${page.nextCursor}, author=${filter.authorRaw}, participant=${filter.participantRaw}, from=${filter.fromRaw}, to=${filter.toRaw}, expanded=${filter.expanded ? 1 : null})}">Дальше</a>
-            </p>
         </div>
     </section>
 </div>

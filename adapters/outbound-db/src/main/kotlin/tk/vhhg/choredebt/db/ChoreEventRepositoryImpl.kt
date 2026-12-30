@@ -1,6 +1,7 @@
 package tk.vhhg.choredebt.db
 
 import org.springframework.stereotype.Repository
+import org.springframework.transaction.annotation.Transactional
 import tk.vhhg.choredebt.db.entity.toDomain
 import tk.vhhg.choredebt.db.entity.toEntity
 import tk.vhhg.choredebt.model.ChoreEvent
@@ -58,6 +59,16 @@ class ChoreEventRepositoryImpl(
         eventJpaRepository.findById(eventId.value).getOrNull()?.toDomain()
 
     /**
+     * Load one event under a pessimistic write lock.
+     *
+     * @param eventId primary key.
+     *
+     * @return mapped event, or `null` if missing.
+     */
+    override fun lock(eventId: ChoreEventId): ChoreEvent? =
+        eventJpaRepository.lockById(eventId.value)?.toDomain()
+
+    /**
      * Open (incomplete) event for a chore, if any.
      *
      * @param choreId chore that may have at most one open event.
@@ -66,6 +77,15 @@ class ChoreEventRepositoryImpl(
      */
     override fun findOpen(choreId: ChoreId): ChoreEvent? =
         eventJpaRepository.findByChoreIdAndCompletedAtIsNull(choreId.value)?.toDomain()
+
+    /**
+     * Delete the incomplete event of a chore, if any.
+     *
+     * @param choreId chore whose open event is removed.
+     */
+    @Transactional
+    override fun deleteOpen(choreId: ChoreId) =
+        eventJpaRepository.deleteByChoreIdAndCompletedAtIsNull(choreId.value)
 
     /**
      * Open events in a group, ordered by id ascending.
@@ -85,7 +105,7 @@ class ChoreEventRepositoryImpl(
      * @return max `assignedAt` as [Instant], or `null` if none.
      */
     override fun latestEventAt(choreId: ChoreId): Instant? =
-        eventJpaRepository.findByChoreId(choreId.value).maxOfOrNull { Instant.ofEpochSecond(it.assignedAt) }
+        eventJpaRepository.findLatestAssignedAt(choreId.value)?.let(Instant::ofEpochSecond)
 
     /**
      * How many completed events this person finished for the chore.
@@ -102,7 +122,7 @@ class ChoreEventRepositoryImpl(
      * Per-chore completion leaders among non-archived chores in the group.
      *
      * For each chore, the person with the highest completion count wins; ties prefer
-     * the lexicographically later person name. When nobody has completed the chore,
+     * the lexicographically earlier person name. When nobody has completed the chore,
      * `personName` is `Пока никто` and `doneCount` is `0`.
      * Entries are then sorted by `doneCount` descending, `choreName` ascending.
      *

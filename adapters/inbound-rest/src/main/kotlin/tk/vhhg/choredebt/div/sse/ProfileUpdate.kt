@@ -5,7 +5,7 @@ import tools.jackson.databind.json.JsonMapper
 /**
  * Payload for SSE event `profile.update`.
  *
- * `splitterWidget` is omitted from JSON when `null` (code rotation without a new member).
+ * `splitterWidget` is omitted from JSON when `null` (new invitation without a new member).
  *
  * @param profileCard DivKit JSON for the profile screen
  * @param splitterWidget rebuilt split / each card, or `null` to leave the client card as-is

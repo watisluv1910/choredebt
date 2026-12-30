@@ -5,9 +5,9 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Component
 import tk.vhhg.choredebt.live.LiveUpdateMessage
 import tk.vhhg.choredebt.model.GroupId
-import tk.vhhg.choredebt.port.GroupCodeChangedPort
 import tk.vhhg.choredebt.port.GroupChoresChangedPort
 import tk.vhhg.choredebt.port.GroupDebtsChangedPort
+import tk.vhhg.choredebt.port.GroupMembersChangedPort
 import io.github.oshai.kotlinlogging.KotlinLogging
 import tk.vhhg.choredebt.log.AppMarkers
 
@@ -20,7 +20,7 @@ import tk.vhhg.choredebt.log.AppMarkers
 @Component
 class PostgresNotifyLiveUpdates(
     private val jdbcTemplate: JdbcTemplate,
-) : GroupDebtsChangedPort, GroupChoresChangedPort, GroupCodeChangedPort {
+) : GroupDebtsChangedPort, GroupChoresChangedPort, GroupMembersChangedPort {
 
     private val log = KotlinLogging.logger {}
 
@@ -32,8 +32,8 @@ class PostgresNotifyLiveUpdates(
         notify(LiveUpdateMessage(LiveUpdateMessage.Kind.CHORES, groupId))
     }
 
-    override fun onGroupCodeChanged(groupId: GroupId, refreshSplitter: Boolean) {
-        notify(LiveUpdateMessage(LiveUpdateMessage.Kind.CODE, groupId, refreshSplitter))
+    override fun onGroupMembersChanged(groupId: GroupId, refreshSplitter: Boolean) {
+        notify(LiveUpdateMessage(LiveUpdateMessage.Kind.MEMBERS, groupId, refreshSplitter))
     }
 
     private fun notify(message: LiveUpdateMessage) {

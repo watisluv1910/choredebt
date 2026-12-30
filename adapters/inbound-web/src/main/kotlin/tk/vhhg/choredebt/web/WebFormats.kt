@@ -2,25 +2,30 @@ package tk.vhhg.choredebt.web
 
 import tk.vhhg.choredebt.model.Balance
 import tk.vhhg.choredebt.model.Chore
+import tk.vhhg.choredebt.model.ChoreEvent
 import tk.vhhg.choredebt.model.DebtOperation
-import tk.vhhg.choredebt.model.Gender
-import tk.vhhg.choredebt.model.OperationType
+import tk.vhhg.choredebt.model.MoneyRules
 import tk.vhhg.choredebt.model.Person
+import tk.vhhg.choredebt.model.PersonalRecord
+import tk.vhhg.choredebt.model.PersonalRecordType
+import tk.vhhg.choredebt.model.RussianDates
+import tk.vhhg.choredebt.service.debt.DebtFormatter
 import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import kotlin.math.absoluteValue
+import java.util.Locale
 
 /**
  * Display helpers for Thymeleaf views.
  */
 object WebFormats {
 
-    private val HISTORY_ZONE: ZoneId = ZoneId.of("Europe/Moscow")
-    private val ADDED_AT: DateTimeFormatter =
-        DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm").withZone(HISTORY_ZONE)
-    private val CHORE_ASSIGNED_DATE: DateTimeFormatter =
-        DateTimeFormatter.ofPattern("dd.MM.yyyy").withZone(HISTORY_ZONE)
+    private val ADDED_AT: DateTimeFormatter = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")
+    private val CHORE_ASSIGNED_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("dd.MM.yyyy")
+    private val RUSSIAN: Locale = Locale.forLanguageTag("ru")
+    private val MONTH_TITLE: DateTimeFormatter = DateTimeFormatter.ofPattern("LLLL yyyy", RUSSIAN)
 
     /**
      * Format an amount in cents as `d,dd` using the absolute value.
@@ -33,8 +38,17 @@ object WebFormats {
      * @return formatted money string such as `12,05`.
      */
     @JvmStatic
-    fun money(cents: Long): String =
-        "%d,%02d".format(cents.absoluteValue / 100, cents.absoluteValue % 100)
+    fun money(cents: Long): String = MoneyRules.format(cents)
+
+    /**
+     * Format an amount in cents for an editable field, for example `200.00`.
+     *
+     * @param cents amount in cents; negative values are shown without a minus.
+     *
+     * @return plain decimal string.
+     */
+    @JvmStatic
+    fun moneyInput(cents: Long): String = MoneyRules.formatInput(cents)
 
     /**
      * Numeric person id for form fields. [tk.vhhg.choredebt.model.PersonId] is a value class and is
@@ -54,6 +68,49 @@ object WebFormats {
     @JvmStatic
     fun choreId(chore: Chore): Long = chore.id.value
 
+    /**
+     * Numeric event id for Thymeleaf. The getter of a value-class property has
+     * a mangled name, so Spring EL cannot read `event.id`.
+     */
+    @JvmStatic
+    fun eventId(event: ChoreEvent): Long = event.id.value
+
+    /**
+     * Numeric record id for Thymeleaf, see [eventId].
+     */
+    @JvmStatic
+    fun recordId(record: PersonalRecord): Long = record.id.value
+
+    /**
+     * Amount of a personal record with a sign that tells its direction.
+     *
+     * @param record income or expense.
+     *
+     * @return `+12,05` for income, `−12,05` for an expense.
+     */
+    @JvmStatic
+    fun signedMoney(record: PersonalRecord): String =
+        (if (record.type == PersonalRecordType.INCOME) "+" else "−") + money(record.amount)
+
+    /**
+     * Balance with a minus when more was spent than received.
+     *
+     * @param cents signed amount in cents.
+     *
+     * @return formatted money string.
+     */
+    @JvmStatic
+    fun signedMoney(cents: Long): String = (if (cents < 0L) "−" else "") + money(cents)
+
+    /** Month heading such as `Декабрь 2026`. */
+    @JvmStatic
+    fun monthTitle(month: YearMonth): String =
+        MONTH_TITLE.format(month).replaceFirstChar { it.titlecase(RUSSIAN) }
+
+    /** Day heading such as `5 января, понедельник`. */
+    @JvmStatic
+    fun dayTitle(date: LocalDate): String = RussianDates.format(date)
+
     /** Whether a weekday-aligned chore contains the supplied ISO weekday. */
     @JvmStatic
     fun choreHasWeekday(chore: Chore, weekday: Int): Boolean =
@@ -65,7 +122,7 @@ object WebFormats {
         chore.schedule.period.toDays().coerceAtLeast(1)
 
     /**
-     * Whether `person` is selected as an active responsible for `chore`.
+     * Whether `person` is on the roster of `chore`.
      *
      * Kept in Kotlin because Spring EL cannot reliably dispatch `contains`
      * against Kotlin's specialized empty-set implementation.
@@ -90,18 +147,19 @@ object WebFormats {
         balances.any { it.amount != 0L }
 
     /**
-     * Format a history timestamp in Moscow time as `dd.MM.yyyy HH:mm`.
+     * Format a history timestamp as `dd.MM.yyyy HH:mm`.
      *
      * @param instant stored `createdAt`.
+     * @param zone time zone of the group.
      *
      * @return local datetime string such as `01.05.2024 17:30`.
      */
     @JvmStatic
-    fun addedAt(instant: Instant): String = ADDED_AT.format(instant)
+    fun addedAt(instant: Instant, zone: ZoneId): String = ADDED_AT.withZone(zone).format(instant)
 
-    /** Format a chore assignment date in Moscow time as `dd.MM.yyyy`. */
+    /** Format a chore assignment date in the group's time zone as `dd.MM.yyyy`. */
     @JvmStatic
-    fun choreAssignedDate(instant: Instant): String = CHORE_ASSIGNED_DATE.format(instant)
+    fun choreAssignedDate(instant: Instant, zone: ZoneId): String = CHORE_ASSIGNED_DATE.withZone(zone).format(instant)
 
     /**
      * Who-owes-whom line for a pairwise net, same wording as Telegram balances.
@@ -111,21 +169,7 @@ object WebFormats {
      * @return Russian sentence such as `Боб должен Алисе 10,00`.
      */
     @JvmStatic
-    fun balanceLine(balance: Balance): String {
-        if (balance.amount == 0L) return ""
-
-        val debtor: Person
-        val creditor: Person
-        if (balance.amount > 0L) {
-            debtor = balance.person2
-            creditor = balance.person1
-        } else {
-            debtor = balance.person1
-            creditor = balance.person2
-        }
-
-        return "${debtor.name} ${owesVerb(debtor)} ${creditor.dative} ${money(balance.amount)}"
-    }
+    fun balanceLine(balance: Balance): String = DebtFormatter.balanceLine(balance)
 
     /**
      * History row copy: who owed, returned, or paid into the shared fund.
@@ -135,43 +179,5 @@ object WebFormats {
      * @return Russian sentence such as `Боб должен Алисе 10,00`.
      */
     @JvmStatic
-    fun operationLine(op: DebtOperation): String {
-        val amount = money(op.amount)
-
-        val p1: Person
-        val p2: Person
-        if (isPerson1First(op)) {
-            p1 = op.person1
-            p2 = op.person2
-        } else {
-            p2 = op.person1
-            p1 = op.person2
-        }
-
-        val verb = when {
-            p2.gender == Gender.FEMALE && op.operationType == OperationType.CHORE -> "внесла в общий фонд"
-            p2.gender == Gender.MALE && op.operationType == OperationType.CHORE -> "внёс в общий фонд"
-            p2.gender == Gender.MALE && op.operationType == OperationType.DEBT -> "должен"
-            p2.gender == Gender.FEMALE && op.operationType == OperationType.DEBT -> "должна"
-            p2.gender == Gender.MALE && op.operationType == OperationType.RETURN -> "вернул"
-            p2.gender == Gender.FEMALE && op.operationType == OperationType.RETURN -> "вернула"
-            op.operationType == OperationType.RETURN -> "вернул"
-            else -> "должен"
-        }
-
-        return if (op.operationType == OperationType.CHORE) {
-            "${p2.name} $verb $amount"
-        } else {
-            "${p2.name} $verb ${p1.dative} $amount"
-        }
-    }
-
-    private fun owesVerb(person: Person): String =
-        if (person.gender == Gender.FEMALE) "должна" else "должен"
-
-    private fun isPerson1First(op: DebtOperation): Boolean =
-        op.amount > 0L && op.operationType in listOf(
-            OperationType.CHORE,
-            OperationType.DEBT,
-        ) || op.amount < 0L && op.operationType == OperationType.RETURN
+    fun operationLine(op: DebtOperation): String = DebtFormatter.operationLine(op)
 }

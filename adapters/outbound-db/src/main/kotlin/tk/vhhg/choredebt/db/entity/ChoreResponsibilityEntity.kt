@@ -29,7 +29,8 @@ data class ChoreResponsibilityId(
  * JPA mapping of [ChoreResponsibility] onto `chore_responsibilities`.
  *
  * Assigns a person to a chore. `days_missed` accumulates overdue days;
- * `last_increment_date` is the last local date a miss was counted.
+ * `last_increment_date` is the last local date a miss was counted. `paused`
+ * marks rows switched off together with the person's participation.
  *
  */
 @Entity
@@ -46,6 +47,9 @@ class ChoreResponsibilityEntity(
 
     @Column(name = "last_increment_date")
     val lastIncrementDate: LocalDate? = null,
+
+    @Column(name = "paused", nullable = false)
+    val paused: Boolean = false,
 )
 
 /**
@@ -59,6 +63,7 @@ fun ChoreResponsibilityEntity.toDomain() = ChoreResponsibility(
     active = active,
     daysMissed = daysMissed,
     lastIncrementDate = lastIncrementDate,
+    paused = paused,
 )
 
 /**
@@ -71,4 +76,5 @@ fun ChoreResponsibility.toEntity() = ChoreResponsibilityEntity(
     active = active,
     daysMissed = daysMissed,
     lastIncrementDate = lastIncrementDate,
+    paused = paused,
 )

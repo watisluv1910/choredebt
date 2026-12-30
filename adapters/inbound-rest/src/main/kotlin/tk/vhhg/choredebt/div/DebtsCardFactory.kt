@@ -21,9 +21,10 @@ import tk.vhhg.choredebt.model.GroupId
 import tk.vhhg.choredebt.model.HistoryPage
 import tk.vhhg.choredebt.model.HistoryTransaction
 import tk.vhhg.choredebt.model.PersonId
-import tk.vhhg.choredebt.service.GetGroupPasswordService
+import tk.vhhg.choredebt.service.AppProperties
 import tk.vhhg.choredebt.service.GetGroupService
 import tk.vhhg.choredebt.service.GetThemesService
+import tk.vhhg.choredebt.service.IssueGroupInvitationService
 import tk.vhhg.choredebt.service.debt.GetBalanceService
 import tk.vhhg.choredebt.service.debt.GetHistoryTransactionService
 import tk.vhhg.choredebt.service.debt.GetLatestHistoryTransactionService
@@ -41,8 +42,9 @@ import java.time.ZoneOffset
  * @param getGroupService members for splitter and history group id
  * @param getLatestHistoryTransactionService newest transaction for SSE
  * @param getHistoryTransactionService cursor transaction when paging
- * @param getGroupPasswordService disposable code on the profile card
+ * @param issueGroupInvitationService invitation link on the profile card
  * @param getThemesService palettes on the profile card
+ * @param appProperties public address used in the invitation link
  */
 @Component
 class DebtsCardFactory(
@@ -50,8 +52,9 @@ class DebtsCardFactory(
     private val getGroupService: GetGroupService,
     private val getLatestHistoryTransactionService: GetLatestHistoryTransactionService,
     private val getHistoryTransactionService: GetHistoryTransactionService,
-    private val getGroupPasswordService: GetGroupPasswordService,
+    private val issueGroupInvitationService: IssueGroupInvitationService,
     private val getThemesService: GetThemesService,
+    private val appProperties: AppProperties,
 ) {
 
     /**
@@ -95,7 +98,7 @@ class DebtsCardFactory(
     }.json
 
     /**
-     * Profile card: username, group code, themes (`choredebt://set-theme`),
+     * Profile card: username, invitation link, themes (`choredebt://set-theme`),
      * and logout download `logout`.
      *
      * @param userId viewer
@@ -106,7 +109,9 @@ class DebtsCardFactory(
     fun profileCard(userId: PersonId, username: String): String = card {
         ProfilePage(
             username = username,
-            groupPassword = getGroupPasswordService(userId),
+            invitationUrl = issueGroupInvitationService.current(userId)
+                ?.let { appProperties.invitationUrl(it.token) }
+                .orEmpty(),
             themes = getThemesService(),
         )
     }.json

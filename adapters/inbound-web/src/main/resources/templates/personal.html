@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/shell :: head}">
+  <title>ChoreDebt</title>
+</head>
+<body>
+<main class="page-shell">
+  <header th:replace="~{fragments/shell :: header}"></header>
+  <div class="content-grid">
+    <div class="stack">
+      <section class="panel">
+        <div class="panel-header">
+          <div class="panel-heading">
+            <h2 class="panel-title"><span class="panel-icon" aria-hidden="true">📊</span><span th:text="${monthTitle}">Месяц</span></h2>
+            <p class="panel-description">Эти записи видите только вы</p>
+          </div>
+          <nav class="month-switch" aria-label="Месяц">
+            <a class="icon-button" th:href="@{/app/personal(month=${previousMonth})}" aria-label="Предыдущий месяц">‹</a>
+            <a class="icon-button" th:href="@{/app/personal(month=${nextMonth})}" aria-label="Следующий месяц">›</a>
+          </nav>
+        </div>
+        <div class="panel-body">
+          <dl class="stat-row">
+            <div class="stat-tile">
+              <dt>Доходы</dt>
+              <dd th:text="${T(tk.vhhg.choredebt.web.WebFormats).money(summary.income)}">0,00</dd>
+            </div>
+            <div class="stat-tile">
+              <dt>Расходы</dt>
+              <dd th:text="${T(tk.vhhg.choredebt.web.WebFormats).money(summary.expense)}">0,00</dd>
+            </div>
+            <div class="stat-tile">
+              <dt>Осталось</dt>
+              <dd th:text="${T(tk.vhhg.choredebt.web.WebFormats).signedMoney(summary.balance)}">0,00</dd>
+            </div>
+          </dl>
+          <div th:replace="~{fragments/personal :: categories('На что ушло', ${expenses})}"></div>
+          <div th:replace="~{fragments/personal :: categories('Откуда пришло', ${incomes})}"></div>
+        </div>
+      </section>
+      <section class="panel">
+        <div class="panel-header">
+          <div class="panel-heading">
+            <h2 class="panel-title"><span class="panel-icon" aria-hidden="true">🧾</span>Записи</h2>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div class="empty-state" th:if="${#lists.isEmpty(days)}">
+            <span aria-hidden="true">🌱</span>
+            За этот месяц записей нет
+          </div>
+          <section class="record-day" th:each="day : ${days}">
+            <h3 class="record-day-title" th:text="${day.title}">5 января, понедельник</h3>
+            <ul class="record-list">
+              <li class="record-row" th:each="record : ${day.records}"
+                  th:with="recordId=${T(tk.vhhg.choredebt.web.WebFormats).recordId(record)}">
+                <a class="record-link" th:href="@{/app/personal(month=${month}, edit=${recordId})}"
+                   th:attr="aria-label=${'Изменить: ' + record.category}">
+                  <span class="record-copy">
+                    <span class="record-category" th:text="${record.category}">Продукты</span>
+                    <span class="record-note" th:unless="${#strings.isEmpty(record.note)}" th:text="${record.note}">заметка</span>
+                  </span>
+                  <span class="record-amount" th:text="${T(tk.vhhg.choredebt.web.WebFormats).signedMoney(record)}">0,00</span>
+                </a>
+                <form method="post" action="/app/personal/remove" data-confirm="Удалить запись?">
+                  <input type="hidden" name="_csrf" th:value="${csrfToken}">
+                  <input type="hidden" name="id" th:value="${recordId}">
+                  <input type="hidden" name="month" th:value="${month}">
+                  <button class="icon-button record-remove" type="submit" title="Удалить" aria-label="Удалить запись">×</button>
+                </form>
+              </li>
+            </ul>
+          </section>
+        </div>
+      </section>
+    </div>
+    <section class="panel record-form-panel">
+      <div class="panel-header">
+        <div class="panel-heading">
+          <h2 class="panel-title"><span class="panel-icon" aria-hidden="true">＋</span><span
+              th:text="${form.id == null ? 'Новая запись' : 'Изменить запись'}">Новая запись</span></h2>
+          <p class="panel-description">Личные доходы и расходы не попадают в общие долги</p>
+        </div>
+      </div>
+      <div class="panel-form">
+        <p class="error" role="alert" th:if="${personalError}" th:text="${personalError}"></p>
+        <form method="post" action="/app/personal" data-personal-form>
+          <input type="hidden" name="_csrf" th:value="${csrfToken}">
+          <input type="hidden" name="id" th:if="${form.id != null}" th:value="${form.id}">
+          <fieldset class="segmented">
+            <legend class="visually-hidden">Вид записи</legend>
+            <label><input type="radio" name="type" value="EXPENSE" th:checked="${form.type.name() == 'EXPENSE'}"><span>Расход</span></label>
+            <label><input type="radio" name="type" value="INCOME" th:checked="${form.type.name() == 'INCOME'}"><span>Доход</span></label>
+          </fieldset>
+          <label class="field"><span>Сумма</span><input name="amount" required autocomplete="off"
+                                                         placeholder="1200,50 или 300+450" th:value="${form.amount}"></label>
+          <label class="field"><span>Категория</span><input name="category" maxlength="40" autocomplete="off"
+                                                             placeholder="Прочее" th:value="${form.category}"
+                                                             th:attr="list=${'categories-' + form.type.name()}"></label>
+          <label class="field"><span>Дата</span><input name="date" type="date" required min="2000-01-01" max="2100-12-31"
+                                                        th:value="${form.date}"></label>
+          <label class="field"><span>Заметка</span><input name="note" maxlength="255" th:value="${form.note}"></label>
+          <div class="form-actions">
+            <a class="secondary" th:if="${form.id != null}" th:href="@{/app/personal(month=${month})}">Отмена</a>
+            <button class="primary-button" type="submit" th:text="${form.id == null ? 'Добавить' : 'Сохранить'}">Добавить</button>
+          </div>
+        </form>
+        <datalist id="categories-EXPENSE"><option th:each="c : ${expenseCategories}" th:value="${c}"></option></datalist>
+        <datalist id="categories-INCOME"><option th:each="c : ${incomeCategories}" th:value="${c}"></option></datalist>
+      </div>
+    </section>
+  </div>
+</main>
+<th:block th:replace="~{fragments/shell :: theme}"></th:block>
+<script src="/js/personal.js"></script>
+</body>
+</html>

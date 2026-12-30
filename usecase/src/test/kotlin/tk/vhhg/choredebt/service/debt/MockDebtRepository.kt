@@ -95,7 +95,8 @@ class MockDebtRepository(
         txId: Long,
         groupId: GroupId,
         createdAt: Instant,
-        hasCorrespondingDebt: Boolean
+        hasCorrespondingDebt: Boolean,
+        createdBy: PersonId?,
     ): DebtOperation? {
         if (failAddDebt) return null
         val op = DebtOperation(
@@ -108,7 +109,8 @@ class MockDebtRepository(
             operationType = type,
             transactionId = txId,
             reason = reason,
-            hasCorrespondingDebt = hasCorrespondingDebt
+            hasCorrespondingDebt = hasCorrespondingDebt,
+            createdBy = createdBy,
         )
         operations.add(op)
         return op
@@ -125,6 +127,11 @@ class MockDebtRepository(
     override fun getLastTransaction(groupId: GroupId): List<DebtOperation> {
         val lastTxId = getLastTransactionId(groupId)
         return operations.filter { it.transactionId == lastTxId }
+    }
+
+    override fun getLastManualTransaction(groupId: GroupId): List<DebtOperation> {
+        val manual = operations.filter { it.operationType != OperationType.CHORE }
+        return manual.filter { op -> op.transactionId == manual.maxOf { it.transactionId } }
     }
 
     override fun getTransaction(groupId: GroupId, transactionId: Long): List<DebtOperation> =

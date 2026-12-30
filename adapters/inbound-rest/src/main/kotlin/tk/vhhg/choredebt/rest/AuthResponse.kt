@@ -1,8 +1,7 @@
 package tk.vhhg.choredebt.rest
 
 /**
- * Token pair returned by `POST /auth/login`, `/register`, `/restore`, and
- * `/refresh`.
+ * Token pair returned by `POST /auth/login`, `/register`, and `/refresh`.
  *
  * @param accessToken  JWT used as `Authorization: Bearer`.
  * @param refreshToken token exchanged at `POST /auth/refresh`.

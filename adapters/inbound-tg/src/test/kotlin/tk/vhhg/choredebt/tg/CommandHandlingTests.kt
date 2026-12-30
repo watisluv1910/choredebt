@@ -10,11 +10,13 @@ import tk.vhhg.choredebt.service.debt.GetBalanceService
 import tk.vhhg.choredebt.service.debt.GetHistoryService
 import tk.vhhg.choredebt.service.debt.SplitDebtService
 import io.github.oshai.kotlinlogging.KotlinLogging
+import org.telegram.telegrambots.meta.api.methods.ParseMode
 import tk.vhhg.choredebt.log.AppMarkers
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class CommandHandlingTests {
@@ -65,7 +67,7 @@ class CommandHandlingTests {
         log.debug(AppMarkers.TELEGRAM) { sm?.text }
         assertEquals(
             """Разделено `50,00` между 1 участниками \(по `50,00` каждый\):
-Person PersonId(value=2) должен to Person PersonId(value=1) `50,00` \(test\)""",
+Person 2 должен to Person 1 `50,00` \(test\)""",
             sm?.text
         )
         sm = commandHandler.handleCommand(CancelCommand("1", 1))
@@ -73,7 +75,7 @@ Person PersonId(value=2) должен to Person PersonId(value=1) `50,00` \(test
         assertEquals(
             """Отменена последняя операция:
 
-Person PersonId(value=2) должен to Person PersonId(value=1) `50,00` \(test\)
+Person 2 должен to Person 1 `50,00` \(test\)
 
 Удалено записей: 1
 """, sm?.text
@@ -90,7 +92,7 @@ Person PersonId(value=2) должен to Person PersonId(value=1) `50,00` \(test
         var sm = commandHandler.handleCommand(SplitCommand("1", 1, listOf("2"), 5000, "test"))
         assertEquals(
             """Разделено `50,00` между 1 участниками \(по `50,00` каждый\):
-Person PersonId(value=2) должен to Person PersonId(value=1) `50,00` \(test\)""",
+Person 2 должен to Person 1 `50,00` \(test\)""",
             sm?.text
         )
 
@@ -98,7 +100,7 @@ Person PersonId(value=2) должен to Person PersonId(value=1) `50,00` \(test
         log.debug(AppMarkers.TELEGRAM) { sm?.text }
         assertEquals(
             """Разделено `50,00` между 1 участниками \(по `50,00` каждый\):
-Person PersonId(value=2) вернул to Person PersonId(value=1) `50,00` \(test\)""",
+Person 2 вернул to Person 1 `50,00` \(test\)""",
             sm?.text
         )
     }
@@ -112,7 +114,7 @@ Person PersonId(value=2) вернул to Person PersonId(value=1) `50,00` \(test
         var sm = commandHandler.handleCommand(SplitCommand("2", 1, listOf("1"), 6000, "test"))
         assertEquals(
             """Разделено `60,00` между 1 участниками \(по `60,00` каждый\):
-Person PersonId(value=1) должна to Person PersonId(value=2) `60,00` \(test\)""",
+Person 1 должна to Person 2 `60,00` \(test\)""",
             sm?.text
         )
 
@@ -120,7 +122,7 @@ Person PersonId(value=1) должна to Person PersonId(value=2) `60,00` \(test
         log.debug(AppMarkers.TELEGRAM) { sm?.text }
         assertEquals(
             """Разделено `50,00` между 1 участниками \(по `50,00` каждый\):
-Person PersonId(value=1) вернула to Person PersonId(value=2) `50,00` \(test\)""",
+Person 1 вернула to Person 2 `50,00` \(test\)""",
             sm?.text
         )
     }
@@ -134,11 +136,11 @@ Person PersonId(value=1) вернула to Person PersonId(value=2) `50,00` \(te
 
         var sm = commandHandler.handleCommand(SplitCommand("1", 1, listOf("2"), 6000, ""))
         assertEquals("""Разделено `60,00` между 1 участниками \(по `60,00` каждый\):
-Person PersonId(value=2) должен to Person PersonId(value=1) `60,00`""", sm?.text)
+Person 2 должен to Person 1 `60,00`""", sm?.text)
 
         sm = commandHandler.handleCommand(SplitCommand("2", 1, listOf("1"), 5000, ""))
         assertEquals("""Разделено `50,00` между 1 участниками \(по `50,00` каждый\):
-Person PersonId(value=2) вернул to Person PersonId(value=1) `50,00`""", sm?.text)
+Person 2 вернул to Person 1 `50,00`""", sm?.text)
     }
 
     @Test
@@ -150,8 +152,8 @@ Person PersonId(value=2) вернул to Person PersonId(value=1) `50,00`""", sm
         val sm = commandHandler.handleCommand(SplitCommand("1", 1, listOf("2", "3", "1"), 5000, ""))
         log.debug(AppMarkers.TELEGRAM) { sm?.text }
         assertEquals("""Разделено `50,00` между 3 участниками \(по `16,67` каждый\):
-Person PersonId(value=2) должен to Person PersonId(value=1) `16,67`
-Person PersonId(value=3) должна to Person PersonId(value=1) `16,67`""", sm?.text)
+Person 2 должен to Person 1 `16,67`
+Person 3 должна to Person 1 `16,67`""", sm?.text)
     }
 
     @Test
@@ -163,8 +165,8 @@ Person PersonId(value=3) должна to Person PersonId(value=1) `16,67`""", sm
         val sm = commandHandler.handleCommand(EachCommand("1", 1, listOf("2", "3", "1"), 10000, ""))
         log.debug(AppMarkers.TELEGRAM) { sm?.text }
         assertEquals("""Разделено `300,00` между 3 пользователями \(по `100,00` каждый\):
-Person PersonId(value=2) должен to Person PersonId(value=1) `100,00`
-Person PersonId(value=3) должна to Person PersonId(value=1) `100,00`""", sm?.text)
+Person 2 должен to Person 1 `100,00`
+Person 3 должна to Person 1 `100,00`""", sm?.text)
     }
 
     @Test
@@ -176,7 +178,7 @@ Person PersonId(value=3) должна to Person PersonId(value=1) `100,00`""", s
         val sm = commandHandler.handleCommand(SplitCommand("1", 1, listOf("2"), 5000, ""))
         log.debug(AppMarkers.TELEGRAM) { sm?.text }
         assertEquals("""Разделено `50,00` между 1 участниками \(по `50,00` каждый\):
-Person PersonId(value=2) должен to Person PersonId(value=1) `50,00`""", sm?.text)
+Person 2 должен to Person 1 `50,00`""", sm?.text)
     }
 
     @Test
@@ -187,8 +189,8 @@ Person PersonId(value=2) должен to Person PersonId(value=1) `50,00`""", sm
 
         val sm = commandHandler.handleCommand(SplitCommand("1", 1, listOf("all"), 3000, ""))
         assertEquals("""Разделено `30,00` между 3 участниками \(по `10,00` каждый\):
-Person PersonId(value=2) должен to Person PersonId(value=1) `10,00`
-Person PersonId(value=3) должна to Person PersonId(value=1) `10,00`""", sm?.text)
+Person 2 должен to Person 1 `10,00`
+Person 3 должна to Person 1 `10,00`""", sm?.text)
     }
 
     @Test
@@ -199,8 +201,8 @@ Person PersonId(value=3) должна to Person PersonId(value=1) `10,00`""", sm
 
         val sm = commandHandler.handleCommand(EachCommand("1", 1, listOf(), 3000, ""))
         assertEquals("""Разделено `90,00` между 3 пользователями \(по `30,00` каждый\):
-Person PersonId(value=2) должен to Person PersonId(value=1) `30,00`
-Person PersonId(value=3) должна to Person PersonId(value=1) `30,00`""", sm?.text)
+Person 2 должен to Person 1 `30,00`
+Person 3 должна to Person 1 `30,00`""", sm?.text)
     }
 
     @Test
@@ -222,7 +224,7 @@ Person PersonId(value=3) должна to Person PersonId(value=1) `30,00`""", sm
 
         val sm = commandHandler.handleCommand(EachCommand("1", 1, listOf("2"), 10000, ""))
         assertEquals("""Разделено `100,00` между 1 пользователями \(по `100,00` каждый\):
-Person PersonId(value=2) должен to Person PersonId(value=1) `100,00`""", sm?.text)
+Person 2 должен to Person 1 `100,00`""", sm?.text)
     }
 
     @Test
@@ -233,11 +235,11 @@ Person PersonId(value=2) должен to Person PersonId(value=1) `100,00`""", s
 
         var sm = commandHandler.handleCommand(SplitCommand("1", 1, listOf("2"), 5000, ""))
         assertEquals("""Разделено `50,00` между 1 участниками \(по `50,00` каждый\):
-Person PersonId(value=2) должен to Person PersonId(value=1) `50,00`""", sm?.text)
+Person 2 должен to Person 1 `50,00`""", sm?.text)
 
         sm = commandHandler.handleCommand(SplitCommand("2", 1, listOf("1"), 5000, ""))
         assertEquals("""Разделено `50,00` между 1 участниками \(по `50,00` каждый\):
-Person PersonId(value=2) вернул to Person PersonId(value=1) `50,00`""", sm?.text)
+Person 2 вернул to Person 1 `50,00`""", sm?.text)
     }
 
     @Test
@@ -249,11 +251,11 @@ Person PersonId(value=2) вернул to Person PersonId(value=1) `50,00`""", sm
 
         var sm = commandHandler.handleCommand(SplitCommand("1", 1, listOf("2"), 5000, ""))
         assertEquals("""Разделено `50,00` между 1 участниками \(по `50,00` каждый\):
-Person PersonId(value=2) должен to Person PersonId(value=1) `50,00`""", sm?.text)
+Person 2 должен to Person 1 `50,00`""", sm?.text)
 
         sm = commandHandler.handleCommand(SplitCommand("2", 1, listOf("1"), 6000, ""))
         assertEquals("""Разделено `60,00` между 1 участниками \(по `60,00` каждый\):
-Person PersonId(value=2) вернул to Person PersonId(value=1) `50,00` и теперь Person PersonId(value=1) должна to Person PersonId(value=2) `10,00`""", sm?.text)
+Person 2 вернул to Person 1 `50,00` и теперь Person 1 должна to Person 2 `10,00`""", sm?.text)
     }
 
     @Test
@@ -280,9 +282,9 @@ Person PersonId(value=2) вернул to Person PersonId(value=1) `50,00` и т�
         val sm = commandHandler.handleCommand(HistoryCommand("1", 1))
         assertEquals("""История операций:
 
-Person PersonId(value=2) должен to Person PersonId(value=1) `50,00`
-Person PersonId(value=2) вернул to Person PersonId(value=1) `50,00`
-Person PersonId(value=1) должна to Person PersonId(value=2) `10,00`""",
+Person 2 должен to Person 1 `50,00`
+Person 2 вернул to Person 1 `50,00`
+Person 1 должна to Person 2 `10,00`""",
             sm?.text?.replace(Regex("""\\\[.*] """), "")
         )
     }
@@ -301,9 +303,9 @@ Person PersonId(value=1) должна to Person PersonId(value=2) `10,00`""",
         val sm = commandHandler.handleCommand(HistoryCommand("1", 1))
         assertEquals("""История операций:
 
-Person PersonId(value=2) внёс в общий фонд `0,03` \(4\)
-Person PersonId(value=2) внёс в общий фонд `0,03` \(4\)
-Person PersonId(value=1) внесла в общий фонд `0,03` \(4\)""",
+Person 2 внёс в общий фонд `0,03` \(4\)
+Person 2 внёс в общий фонд `0,03` \(4\)
+Person 1 внесла в общий фонд `0,03` \(4\)""",
             sm?.text?.replace(Regex("""\\\[.*] """), "")
         )
     }
@@ -319,8 +321,8 @@ Person PersonId(value=1) внесла в общий фонд `0,03` \(4\)""",
 
         var sm = commandHandler.handleCommand(SplitCommand("1", 1, listOf("2", "3", "1"), 5000, ""))
         assertEquals("""Разделено `50,00` между 3 участниками \(по `16,67` каждый\):
-Person PersonId(value=2) должен to Person PersonId(value=1) `16,67`
-Person PersonId(value=3) должна to Person PersonId(value=1) `16,67`""", sm?.text)
+Person 2 должен to Person 1 `16,67`
+Person 3 должна to Person 1 `16,67`""", sm?.text)
 
         sm = commandHandler.handleCommand(HistoryCommand("4", 2))
         assertEquals("История пуста", sm?.text)
@@ -337,20 +339,60 @@ Person PersonId(value=3) должна to Person PersonId(value=1) `16,67`""", sm
 
         var sm = commandHandler.handleCommand(SplitCommand("1", 1, listOf("2", "3", "1"), 5000, ""))
         assertEquals("""Разделено `50,00` между 3 участниками \(по `16,67` каждый\):
-Person PersonId(value=2) должен to Person PersonId(value=1) `16,67`
-Person PersonId(value=3) должна to Person PersonId(value=1) `16,67`""", sm?.text)
+Person 2 должен to Person 1 `16,67`
+Person 3 должна to Person 1 `16,67`""", sm?.text)
 
         sm = commandHandler.handleCommand(BalanceCommand("2", 1))
         assertEquals("""Долги в этом чате:
 
-Person PersonId(value=2) должен to Person PersonId(value=1) `16,67`
-Person PersonId(value=3) должна to Person PersonId(value=1) `16,67`""", sm?.text)
+Person 2 должен to Person 1 `16,67`
+Person 3 должна to Person 1 `16,67`""", sm?.text)
         sm = commandHandler.handleCommand(BalanceCommand("3", 1))
         assertEquals("""Долги в этом чате:
 
-Person PersonId(value=3) должна to Person PersonId(value=1) `16,67`
-Person PersonId(value=2) должен to Person PersonId(value=1) `16,67`""", sm?.text)
+Person 3 должна to Person 1 `16,67`
+Person 2 должен to Person 1 `16,67`""", sm?.text)
 
+    }
+
+    @Test
+    fun unknownMentionIsAnsweredInsteadOfIgnored() {
+        1 group 1
+        2 group 1
+
+        val sm = commandHandler.handleCommand(SplitCommand("1", 1, listOf("2", "nobody"), 5000, ""))
+        assertEquals("Неверно указаны участники транзакции", sm?.text)
+        assertEquals("Долгов нет", commandHandler.handleCommand(BalanceCommand("1", 1))?.text)
+    }
+
+    @Test
+    fun eachUnderstandsAllMention() {
+        1 group 1
+        2 group 1
+
+        val sm = commandHandler.handleCommand(EachCommand("1", 1, listOf("all"), 3000, ""))
+        assertEquals("Разделено `60,00` между 2 пользователями \\(по `30,00` каждый\\):\n" +
+            "Person 2 должен to Person 1 `30,00`", sm?.text)
+    }
+
+    @Test
+    fun usernameAloneDoesNotIdentifySender() {
+        1 group 1
+        val sm = commandHandler.handleCommand(BalanceCommand("1", 1, telegramUserId = 777L))
+        assertEquals("Привяжите Telegram в профиле: /start КОД", sm?.text)
+    }
+
+    @Test
+    fun onlyRepliesWithMarkupAskForMarkdown() {
+        1 group 1
+        2 group 1
+
+        assertNull(commandHandler.handleCommand(BalanceCommand("1", 1))?.parseMode)
+        val split = commandHandler.handleCommand(SplitCommand("1", 1, listOf("2"), 5000, ""))
+        assertEquals(ParseMode.MARKDOWNV2, split?.parseMode)
+        assertEquals(ParseMode.MARKDOWNV2, commandHandler.handleCommand(BalanceCommand("1", 1))?.parseMode)
+        assertEquals(ParseMode.MARKDOWNV2, commandHandler.handleCommand(HistoryCommand("1", 1))?.parseMode)
+        assertEquals(ParseMode.MARKDOWNV2, commandHandler.handleCommand(CancelCommand("1", 1))?.parseMode)
     }
 
     @Test

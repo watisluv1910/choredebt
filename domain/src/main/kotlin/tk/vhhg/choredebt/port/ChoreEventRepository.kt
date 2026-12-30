@@ -47,6 +47,15 @@ interface ChoreEventRepository {
     fun find(eventId: ChoreEventId): ChoreEvent?
 
     /**
+     * Locked read of one event, for concurrent take-over and completion.
+     *
+     * @param eventId event to lock.
+     *
+     * @return the event, or `null` if it does not exist.
+     */
+    fun lock(eventId: ChoreEventId): ChoreEvent? = find(eventId)
+
+    /**
      * Load the open event for a chore, if any.
      *
      * @param choreId chore whose open assignment is requested.
@@ -54,6 +63,13 @@ interface ChoreEventRepository {
      * @return the open [ChoreEvent], or `null` if none.
      */
     fun findOpen(choreId: ChoreId): ChoreEvent?
+
+    /**
+     * Drop the open event of a chore, if any.
+     *
+     * @param choreId chore that should no longer have an assignee.
+     */
+    fun deleteOpen(choreId: ChoreId)
 
     /**
      * List open events in a group.

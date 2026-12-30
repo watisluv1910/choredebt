@@ -1,6 +1,7 @@
 package tk.vhhg.choredebt.div
 
 import tk.vhhg.choredebt.div.page.HistoryListEntry
+import tk.vhhg.choredebt.div.page.asDivText
 import tk.vhhg.choredebt.div.page.formatCachedHistoryTimestamp
 import tk.vhhg.choredebt.div.page.formatGmtOffsetLabel
 import tk.vhhg.choredebt.div.page.formatHistoryDateMarker
@@ -78,6 +79,12 @@ class HistoryFormattingTest {
             ),
         ),
     )
+
+    @Test
+    fun typedTextIsNeverAnExpression() {
+        assertEquals("""скидка 5\10 @home""", """скидка 5\10 @home""".asDivText())
+        assertEquals("""\@{money} \\@ \\\@{""", """@{money} \@ \@{""".asDivText())
+    }
 
     @Test
     fun timestampIsDdMmYyyyHhMmInZone() {

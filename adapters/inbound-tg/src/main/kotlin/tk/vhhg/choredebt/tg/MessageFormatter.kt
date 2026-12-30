@@ -1,25 +1,28 @@
 package tk.vhhg.choredebt.tg
 
 import org.springframework.stereotype.Component
+import org.telegram.telegrambots.meta.api.methods.ParseMode
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage
-import tk.vhhg.choredebt.model.*
-import kotlin.math.absoluteValue
+import tk.vhhg.choredebt.model.Balance
+import tk.vhhg.choredebt.model.DebtOperation
+import tk.vhhg.choredebt.model.MoneyRules
+import tk.vhhg.choredebt.model.Transaction
+import tk.vhhg.choredebt.service.debt.DebtFormatter
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 /**
  * Builds Russian Telegram replies for debt commands.
  *
  * Amounts are formatted as markdown code spans `` `d,dd` `` using the
- * absolute value in cents. Person names and reasons are markdown-escaped
- * where interpolated. Zero balances and empty histories get short fallback
- * sentences.
+ * absolute value in cents. Replies that contain markup are sent with
+ * [ParseMode.MARKDOWNV2], so person names and reasons are always escaped.
+ * Zero balances and empty histories get short plain-text sentences.
  *
  */
 @Component
 class MessageFormatter {
-    companion object {
-        /** Multiplier from major currency units to integer cents. */
-        const val CENTS_IN_UNIT = 100
-    }
+    private val historyTimestamp: DateTimeFormatter = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")
 
     private val String.escapeMarkdown: String  get() {
         val specialChars = listOf(
@@ -49,29 +52,12 @@ class MessageFormatter {
         }
         val text = buildString {
             appendLine("Долги в этом чате:\n")
-            positiveBalances
-                .forEach { b ->
-                    val p1 = b.person1
-                    val p2 = b.person2
-                    if (b.amount > 0) {
-                        val owes = if (p2.gender == Gender.FEMALE) {
-                            "должна"
-                        } else {
-                            "должен"
-                        }
-                        appendLine("${p2.name} $owes ${p1.dative} ${format(b.amount)}")
-                    } else {
-                        val owes = if (p1.gender == Gender.FEMALE) {
-                            "должна"
-                        } else {
-                            "должен"
-                        }
-                        appendLine("${p1.name} $owes ${p2.dative} ${format(b.amount)}")
-                    }
-                }
+            positiveBalances.forEach { balance ->
+                appendLine(DebtFormatter.balanceLine(balance, { it.escapeMarkdown }, ::format))
+            }
         }
 
-        return SendMessage(chatId.toString(), text.trim())
+        return markdown(chatId, text.trim())
     }
 
     /**
@@ -97,7 +83,7 @@ class MessageFormatter {
             appendLine("\nУдалено записей: ${tx.size}")
         }
 
-        return SendMessage(chatId.toString(), text)
+        return markdown(chatId, text)
     }
 
     /**
@@ -108,30 +94,7 @@ class MessageFormatter {
      *
      * @return formatted split summary.
      */
-    fun split(chatId: Long, tx: Transaction): SendMessage {
-        val ops = tx.body
-        if (ops.isEmpty()) {
-            return SendMessage(chatId.toString(), "Нет операций")
-        }
-
-        val text = buildString {
-            appendLine(
-                "Разделено ${format(tx.totalAmount)} между ${tx.participants} участниками \\(по ${format(tx.eachAmount)} каждый\\):"
-            )
-
-            ops.forEach { op ->
-                if (op.hasCorrespondingDebt) {
-                    append(formatOperation(op))
-                    append(" и теперь ")
-                } else {
-                    appendLine(formatOperation(op))
-                }
-
-            }
-        }
-
-        return SendMessage(chatId.toString(), text.trim())
-    }
+    fun split(chatId: Long, tx: Transaction): SendMessage = summary(chatId, tx, "участниками")
 
     /**
      * Describe an each-owes transaction (same amount per participant).
@@ -141,7 +104,34 @@ class MessageFormatter {
      *
      * @return formatted each-owes summary.
      */
-    fun each(chatId: Long, tx: Transaction): SendMessage {
+    fun each(chatId: Long, tx: Transaction): SendMessage = summary(chatId, tx, "пользователями")
+
+    /**
+     * Render a list of debt operations, each prefixed with its local time.
+     *
+     * @param chatId Telegram chat to reply in.
+     * @param ops history rows.
+     * @param zone group time zone used for the timestamps.
+     *
+     * @return `История пуста` when `ops` is empty.
+     */
+    fun history(chatId: Long, ops: List<DebtOperation>, zone: ZoneId): SendMessage {
+        if (ops.isEmpty()) {
+            return SendMessage(chatId.toString(), "История пуста")
+        }
+
+        val text = buildString {
+            appendLine("История операций:\n")
+            ops.forEach {
+                append("[${historyTimestamp.format(it.createdAt.atZone(zone))}] ".escapeMarkdown)
+                appendLine(formatOperation(it))
+            }
+        }
+
+        return markdown(chatId, text.trim())
+    }
+
+    private fun summary(chatId: Long, tx: Transaction, participants: String): SendMessage {
         val ops = tx.body
         if (ops.isEmpty()) {
             return SendMessage(chatId.toString(), "Нет операций")
@@ -149,7 +139,7 @@ class MessageFormatter {
 
         val text = buildString {
             appendLine(
-                "Разделено ${format(tx.totalAmount)} между ${tx.participants} пользователями \\(по ${format(tx.eachAmount)} каждый\\):"
+                "Разделено ${format(tx.totalAmount)} между ${tx.participants} $participants \\(по ${format(tx.eachAmount)} каждый\\):"
             )
 
             ops.forEach { op ->
@@ -163,77 +153,17 @@ class MessageFormatter {
             }
         }
 
-        return SendMessage(chatId.toString(), text.trim())
+        return markdown(chatId, text.trim())
     }
 
-    /**
-     * Render a list of debt operations, each prefixed with `createdAt` plus 6 hours.
-     *
-     * @param chatId Telegram chat to reply in.
-     * @param ops history rows.
-     *
-     * @return `История пуста` when `ops` is empty.
-     */
-    fun history(chatId: Long, ops: List<DebtOperation>): SendMessage {
-        if (ops.isEmpty()) {
-            return SendMessage(chatId.toString(), "История пуста")
-        }
-
-        val text = buildString {
-            appendLine("История операций:\n")
-            ops.forEach {
-                append("[${it.createdAt.plusSeconds(3600*6)}] ".escapeMarkdown)
-                appendLine(formatOperation(it))
-            }
-        }
-
-        return SendMessage(chatId.toString(), text.trim())
-    }
+    private fun markdown(chatId: Long, text: String): SendMessage =
+        SendMessage(chatId.toString(), text).apply { parseMode = ParseMode.MARKDOWNV2 }
 
     private fun formatOperation(op: DebtOperation): String {
-        val amount = format(op.amount)
-        val p1: Person
-        val p2: Person
-        if (isPerson1First(op)) {
-            p1 = op.person1
-            p2 = op.person2
-        } else {
-            p2 = op.person1
-            p1 = op.person2
-        }
-        val owes = when {
-            p2.gender == Gender.FEMALE && op.operationType == OperationType.CHORE -> "внесла в общий фонд"
-            p2.gender == Gender.MALE && op.operationType == OperationType.CHORE -> "внёс в общий фонд"
-            p2.gender == Gender.MALE && op.operationType == OperationType.DEBT -> "должен"
-            p2.gender == Gender.FEMALE && op.operationType == OperationType.DEBT -> "должна"
-            p2.gender == Gender.MALE && op.operationType == OperationType.RETURN -> "вернул"
-            p2.gender == Gender.FEMALE && op.operationType == OperationType.RETURN -> "вернула"
-            op.operationType == OperationType.RETURN -> "вернул"
-            else -> "должен"
-        }
         val reason = "(${op.reason})".escapeMarkdown
-        return if (op.operationType == OperationType.CHORE) {
-            "${p2.name} $owes $amount"
-        } else {
-            "${p2.name} $owes ${p1.dative} $amount"
-        } + if (op.reason.isNotBlank()) " $reason" else ""
+        return DebtFormatter.operationLine(op, { it.escapeMarkdown }, ::format) +
+            if (op.reason.isNotBlank()) " $reason" else ""
     }
 
-
-
-    private fun format(amount: Long) =
-        "`%d,%02d`".format(
-            amount.absoluteValue / CENTS_IN_UNIT,
-            amount.absoluteValue % CENTS_IN_UNIT
-        )
-
-    /**
-     * Choose display order: person1 first for positive chore/debt amounts,
-     * or for negative return amounts.
-     */
-    private fun isPerson1First(op: DebtOperation) =
-        op.amount > 0L && op.operationType in listOf(
-            OperationType.CHORE,
-            OperationType.DEBT
-        ) || op.amount < 0L && op.operationType == OperationType.RETURN
+    private fun format(amount: Long) = "`${MoneyRules.format(amount)}`"
 }

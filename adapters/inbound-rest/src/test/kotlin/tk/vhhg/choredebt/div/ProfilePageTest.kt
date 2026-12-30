@@ -31,9 +31,9 @@ class ProfilePageTest {
 
     private fun profileJson(
         username: String = "alice",
-        groupPassword: String = "SECRET",
+        invitationUrl: String = "https://home.example.com/invite/token",
         themes: List<Theme> = dbThemes,
-    ) = card { ProfilePage(username, groupPassword, themes) }.json
+    ) = card { ProfilePage(username, invitationUrl, themes) }.json
 
     @Test
     fun hasFiveSetThemeActions() {
@@ -64,6 +64,13 @@ class ProfilePageTest {
             assertTrue(url.contains("noError="), url)
             assertTrue(profileJson().contains(url), "missing baked URL $url")
         }
+    }
+
+    @Test
+    fun invitationLinkIsShownAndCopied() {
+        val json = profileJson()
+        assertEquals(2, Regex("https://home.example.com/invite/token").findAll(json).count(), json)
+        assertTrue(json.contains("copy_invitation"), json)
     }
 
     @Test

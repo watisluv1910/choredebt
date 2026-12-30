@@ -4,12 +4,12 @@ import tk.vhhg.choredebt.model.AuthResult
 import tk.vhhg.choredebt.model.PersonId
 
 /**
- * Authentication port for login, registration, password restore, and tokens.
+ * Authentication port for clients that collect credentials themselves, and for tokens.
  *
- * Application services and inbound adapters use this contract; adapters
- * implement credential checks and token issuance.
+ * Accounts and passwords live in the external identity provider; adapters
+ * forward the credentials and never store them.
  * Successful [tokens][AuthResult.Success.tokens] are
- * `(accessToken, refreshToken)`.
+ * `(accessToken, refreshToken)`. Browsers use [BrowserLoginPort] instead.
  *
  */
 interface AuthRepository {
@@ -20,54 +20,50 @@ interface AuthRepository {
      * @param password plaintext password.
      *
      * @return [AuthResult.Success] with a token pair, or a failure such as
-     *         [AuthResult.UsernameDoesNotExist] or
-     *         [AuthResult.PasswordIncorrect].
+     *         [AuthResult.PasswordIncorrect] or [AuthResult.AccountRestricted].
      */
     fun login(username: String, password: String): AuthResult
 
     /**
-     * Register a new account.
+     * Register a new account and sign it in.
      *
-     * A `null` `groupPassword` creates a new group; a non-null value
-     * joins the existing group that currently uses that join code.
+     * The person starts in a group of their own and joins others by invitation.
      *
-     * @param username      new account username.
-     * @param password      plaintext password to store (hashed by the adapter).
-     * @param groupPassword join code of an existing group, or `null` to
-     *                      create a new group.
+     * @param username new account username.
+     * @param password plaintext password.
      *
      * @return [AuthResult.Success] with a token pair, or a failure such as
      *         [AuthResult.InvalidUsername], [AuthResult.UsernameTaken],
-     *         or [AuthResult.GroupCodeIncorrect].
+     *         or [AuthResult.PasswordTooWeak].
      */
-    fun register(
-        username: String,
-        password: String,
-        groupPassword: String?
-    ): AuthResult
+    fun register(username: String, password: String): AuthResult
 
     /**
-     * Replace a user's password after proving group membership.
+     * Ask the provider to mail a password-reset link.
      *
-     * @param username      account username.
-     * @param newPassword   plaintext replacement password.
-     * @param groupPassword current join code of the user's group.
+     * Nothing is reported back, so callers cannot probe which accounts exist.
      *
-     * @return [AuthResult.Success] with a token pair, or a failure such as
-     *         [AuthResult.UsernameDoesNotExist] or
-     *         [AuthResult.GroupCodeIncorrect].
+     * @param username account username.
      */
-    fun restorePassword(username: String, newPassword: String, groupPassword: String): AuthResult
+    fun requestPasswordReset(username: String)
 
     /**
      * Issue a new access/refresh pair from a refresh token.
      *
      * @param refreshToken current refresh token.
      *
-     * @return `(accessToken, refreshToken)`, or `null` if the
-     *         refresh token is invalid.
+     * @return [AuthResult.Success] with a token pair, [AuthResult.LoginExpired]
+     *         if the session is over, or [AuthResult.Unavailable] if it may
+     *         still be alive but the provider did not answer.
      */
-    fun refresh(refreshToken: String): Pair<String, String>?
+    fun refresh(refreshToken: String): AuthResult
+
+    /**
+     * End the provider session behind a refresh token.
+     *
+     * @param refreshToken current refresh token.
+     */
+    fun logout(refreshToken: String)
 
     /**
      * Read username and person id from an access token.
@@ -75,7 +71,7 @@ interface AuthRepository {
      * @param token access token to parse.
      *
      * @return `(username, personId)`, or `null` if the token is
-     *         invalid.
+     *         invalid or nobody has signed in with this account yet.
      */
     fun extractUsernameAndPersonId(token: String): Pair<String, PersonId>?
 

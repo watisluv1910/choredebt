@@ -25,16 +25,16 @@ class WebMvcConfig(
     private val interceptor: WebAuthInterceptor,
 ) : WebMvcConfigurer {
     /**
-     * Apply [WebAuthInterceptor] to public auth routes and the `/app` prefix.
+     * Apply [WebAuthInterceptor] to auth routes, invitations, and the `/app` prefix.
      *
-     * Path patterns: `/`, `/login`, `/register`,
-     * `/restore`, `/logout`, and every path under `/app`.
+     * Path patterns: `/`, `/login`, `/login/callback`, `/register`,
+     * `/logout`, and every path under `/invite` and `/app`.
      *
      * @param registry Spring interceptor registry.
      */
     override fun addInterceptors(registry: InterceptorRegistry) {
         registry.addInterceptor(interceptor)
-            .addPathPatterns("/", "/login", "/register", "/restore", "/logout", "/app/**")
+            .addPathPatterns("/", "/login/**", "/register", "/logout", "/invite/**", "/app/**")
     }
 
     /**

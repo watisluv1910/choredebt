@@ -1,11 +1,11 @@
 # Local development only. Datasource and port come from .env.local
-# (repo root or parent of web/).
+# (repo root or parent of web/). The file has no extension Spring knows, hence the [.properties] hint.
 
 spring:
   config:
     import:
-      - optional:file:.env.local
-      - optional:file:../.env.local
+      - optional:file:.env.local[.properties]
+      - optional:file:../.env.local[.properties]
   jpa:
     hibernate:
       ddl-auto: validate

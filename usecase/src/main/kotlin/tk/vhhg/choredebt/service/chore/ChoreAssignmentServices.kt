@@ -21,8 +21,12 @@ import tk.vhhg.choredebt.port.GroupChoreSettingsRepository
 import tk.vhhg.choredebt.port.GroupChoresChangedPort
 import tk.vhhg.choredebt.port.LowestScoreThenFirstPicker
 import tk.vhhg.choredebt.port.NoOpGroupChoresChangedPort
+import tk.vhhg.choredebt.port.NoOpPushDeliveryPort
 import tk.vhhg.choredebt.port.PersonRepository
+import tk.vhhg.choredebt.port.PushDeliveryPort
+import tk.vhhg.choredebt.service.PushFormatter
 import tk.vhhg.choredebt.service.notifyGroupChoresChanged
+import tk.vhhg.choredebt.service.pushAfterCommit
 import java.time.Clock
 import java.time.Instant
 
@@ -43,6 +47,7 @@ class AssignDueChoresService(
     private val picker: AssigneePicker = LowestScoreThenFirstPicker,
     private val clock: Clock,
     private val liveUpdates: GroupChoresChangedPort = NoOpGroupChoresChangedPort,
+    private val push: PushDeliveryPort = NoOpPushDeliveryPort,
 ) {
 
     private val log = KotlinLogging.logger {}
@@ -54,16 +59,17 @@ class AssignDueChoresService(
      * one event is created.
      *
      * @param groupId group whose catalog should be scanned.
+     * @param actor   person whose edit made the chores due, or `null` for the daily job.
      *
      * @return number of events created.
      */
     @Transactional
-    operator fun invoke(groupId: GroupId): Int {
+    operator fun invoke(groupId: GroupId, actor: PersonId? = null): Int {
         val now = clock.instant()
         val zone = settingsRepository.getOrCreate(groupId).zoneId
         var created = 0
         for (chore in choreRepository.listByGroup(groupId)) {
-            if (assignIfDue(chore, now, zone) != null) created++
+            if (assignIfDue(chore, now, zone, actor) != null) created++
         }
         if (created > 0) notifyGroupChoresChanged(liveUpdates, groupId)
         log.debug(AppMarkers.JOB) { "assign due group=${groupId.value} created=$created" }
@@ -77,15 +83,25 @@ class AssignDueChoresService(
      * Interval chores use [ChoreRules.isIntervalDue]. Weekday-aligned chores
      * become due at the latest selected weekday boundary and use it as `assignedAt`.
      *
+     * An assignee other than `actor` is told on their devices. Without an actor
+     * nobody is told: the daily job may assign at midnight, and its reminder
+     * comes at a convenient hour.
+     *
      * @param chore chore to consider.
      * @param now   clock instant used for due checks.
      * @param zone  group timezone used when aligning weekdays.
+     * @param actor person whose action caused the assignment, or `null` for the daily job.
      *
-     * @return the inserted event, or `null` if the chore is locked elsewhere, already open, not due, or has no eligible assignee.
+     * @return the inserted event, or `null` if the chore is missing, archived, already open, not due, or has no eligible assignee.
      */
-    internal fun assignIfDue(chore: Chore, now: Instant, zone: java.time.ZoneId): ChoreEvent? {
-        choreRepository.lock(chore.id) ?: return null
-        if (eventRepository.findOpen(chore.id) != null) return null
+    internal fun assignIfDue(
+        chore: Chore,
+        now: Instant,
+        zone: java.time.ZoneId,
+        actor: PersonId? = null,
+    ): ChoreEvent? {
+        val locked = choreRepository.lock(chore.id) ?: return null
+        if (locked.archived || eventRepository.findOpen(chore.id) != null) return null
         var assignedAt = now
         val due = when (chore.schedule.kind) {
             ChoreScheduleKind.CONTINUOUS -> true
@@ -105,6 +121,9 @@ class AssignDueChoresService(
         }
         if (!due) return null
         val assignee = pickAssignee(chore.id) ?: return null
+        if (actor != null && assignee != actor) {
+            pushAfterCommit(push, listOf(assignee), PushFormatter.choreTurn(chore.name, chore.id.value))
+        }
         return eventRepository.insert(
             ChoreEvent(
                 id = ChoreEventId(0),
@@ -147,9 +166,11 @@ class AssignDueChoresService(
  */
 @Service
 class TakeChoreEventService(
+    private val choreRepository: ChoreRepository,
     private val eventRepository: ChoreEventRepository,
     private val personRepository: PersonRepository,
     private val liveUpdates: GroupChoresChangedPort = NoOpGroupChoresChangedPort,
+    private val push: PushDeliveryPort = NoOpPushDeliveryPort,
 ) {
     private val log = KotlinLogging.logger {}
     /**
@@ -170,6 +191,9 @@ class TakeChoreEventService(
     /**
      * Reassign multiple open events to `actor`, notifying listeners once.
      *
+     * Each event is locked before it is checked, so a completion that commits
+     * first is not overwritten. The previous assignee is told on their devices.
+     *
      * @param actor person taking the chores.
      * @param eventIds selected open event ids.
      *
@@ -177,11 +201,20 @@ class TakeChoreEventService(
      */
     @Transactional
     operator fun invoke(actor: PersonId, eventIds: List<ChoreEventId>): List<ChoreEvent> {
-        val groupId = personRepository[actor]?.groupId ?: return emptyList()
+        val taker = personRepository[actor] ?: return emptyList()
+        val groupId = taker.groupId
         LogContext.setGroup(groupId)
-        val updated = eventIds.distinct().mapNotNull { eventId ->
-            val event = eventRepository.find(eventId) ?: return@mapNotNull null
+        val updated = eventIds.distinct().sortedBy { it.value }.mapNotNull { eventId ->
+            val event = eventRepository.lock(eventId) ?: return@mapNotNull null
             if (!event.isOpen || event.groupId != groupId) return@mapNotNull null
+            val chore = choreRepository.find(event.choreId)
+            if (chore != null && event.assignedPersonId != actor) {
+                pushAfterCommit(
+                    push,
+                    listOf(event.assignedPersonId),
+                    PushFormatter.choreTaken(chore.name, chore.id.value, taker),
+                )
+            }
             eventRepository.update(event.copy(assignedPersonId = actor, takenBy = actor))
         }
         if (updated.isNotEmpty()) notifyGroupChoresChanged(liveUpdates, groupId)
@@ -202,6 +235,7 @@ class CompleteChoreEventsService(
     private val personRepository: PersonRepository,
     private val clock: Clock,
     private val liveUpdates: GroupChoresChangedPort = NoOpGroupChoresChangedPort,
+    private val push: PushDeliveryPort = NoOpPushDeliveryPort,
 ) {
 
     private val log = KotlinLogging.logger {}
@@ -211,7 +245,8 @@ class CompleteChoreEventsService(
      *
      * Stores completion time, `completedBy`, sets the assignee to the actor, and records
      * [ChoreRules.lateSeconds]. Non-archived [ChoreScheduleKind.CONTINUOUS] chores
-     * are offered to [AssignDueChoresService.assignIfDue] immediately.
+     * are offered to [AssignDueChoresService.assignIfDue] immediately. A person whose
+     * chore was done by somebody else is told on their devices, unless it came back to them.
      * Live-update listeners are notified only after a successful commit when any event completed.
      *
      * @param actor    person completing the chores.
@@ -222,13 +257,14 @@ class CompleteChoreEventsService(
     @Transactional
     operator fun invoke(actor: PersonId, eventIds: List<ChoreEventId>): List<ChoreEvent> {
         if (eventIds.isEmpty()) return emptyList()
-        val groupId = personRepository[actor]?.groupId ?: return emptyList()
+        val helper = personRepository[actor] ?: return emptyList()
+        val groupId = helper.groupId
         LogContext.setGroup(groupId)
         val now = clock.instant()
         val zone = settingsRepository.getOrCreate(groupId).zoneId
         val completed = mutableListOf<ChoreEvent>()
-        for (eventId in eventIds.distinct()) {
-            val event = eventRepository.find(eventId) ?: continue
+        for (eventId in eventIds.distinct().sortedBy { it.value }) {
+            val event = eventRepository.lock(eventId) ?: continue
             if (!event.isOpen || event.groupId != groupId) continue
             val done = eventRepository.update(
                 event.copy(
@@ -239,9 +275,17 @@ class CompleteChoreEventsService(
                 )
             )
             completed += done
-            val chore = choreRepository.find(event.choreId)
-            if (chore?.schedule?.kind == ChoreScheduleKind.CONTINUOUS && !chore.archived) {
-                assignDueChoresService.assignIfDue(chore, now, zone)
+            val chore = choreRepository.find(event.choreId) ?: continue
+            var next: PersonId? = null
+            if (chore.schedule.kind == ChoreScheduleKind.CONTINUOUS && !chore.archived) {
+                next = assignDueChoresService.assignIfDue(chore, now, zone, actor)?.assignedPersonId
+            }
+            if (event.assignedPersonId != actor && event.assignedPersonId != next) {
+                pushAfterCommit(
+                    push,
+                    listOf(event.assignedPersonId),
+                    PushFormatter.choreDone(chore.name, chore.id.value, helper),
+                )
             }
         }
         if (completed.isNotEmpty()) notifyGroupChoresChanged(liveUpdates, groupId)

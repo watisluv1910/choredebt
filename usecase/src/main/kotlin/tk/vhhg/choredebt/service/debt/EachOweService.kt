@@ -10,8 +10,12 @@ import tk.vhhg.choredebt.model.*
 import tk.vhhg.choredebt.port.DebtRepository
 import tk.vhhg.choredebt.port.GroupDebtsChangedPort
 import tk.vhhg.choredebt.port.NoOpGroupDebtsChangedPort
+import tk.vhhg.choredebt.port.NoOpPushDeliveryPort
 import tk.vhhg.choredebt.port.PersonRepository
+import tk.vhhg.choredebt.port.PushDeliveryPort
+import tk.vhhg.choredebt.service.PushFormatter
 import tk.vhhg.choredebt.service.notifyGroupDebtsChanged
+import tk.vhhg.choredebt.service.pushAfterCommit
 import java.time.Instant
 import kotlin.math.sign
 
@@ -21,7 +25,8 @@ import kotlin.math.sign
  * Persists [DebtOperation]s inside a single transaction id, classifying each as
  * [OperationType.DEBT] or [OperationType.RETURN] from the current pair balance.
  * When a payment crosses zero, a closing return and a new debt are both stored.
- * Live-update listeners are notified only after a successful commit.
+ * Live-update listeners and the counterparts' devices are notified only after a
+ * successful commit.
  *
  */
 @Service
@@ -29,6 +34,7 @@ class EachOweService(
     private val debtRepository: DebtRepository,
     private val personRepository: PersonRepository,
     private val liveUpdates: GroupDebtsChangedPort = NoOpGroupDebtsChangedPort,
+    private val push: PushDeliveryPort = NoOpPushDeliveryPort,
 ) {
 
     private val log = KotlinLogging.logger {}
@@ -39,17 +45,20 @@ class EachOweService(
      * Each selected counterpart owes the actor `amount` (or the actor owes
      * them, when `amount` is negative). If the pair already has a balance
      * in the opposite direction, the new charge is a write-off ([OperationType.RETURN])
-     * rather than an added debt. Skips the payer when they appear in `obligors`.
+     * rather than an added debt. Skips the payer when they appear in `obligors`
+     * and counts a repeated id once.
      * A zero `amount` returns an empty [Transaction] without persisting.
-     * If any insert fails, the whole transaction id is removed and this method
-     * returns `null`.
+     * If any id is outside the actor's group nothing is stored. If any insert
+     * fails, the whole transaction id is removed. Both cases return `null`.
+     * `reason` is cut to [DebtRules.MAX_REASON_LENGTH] characters.
      *
      * @param personId person creating the debt.
      * @param obligors counterparts who should owe (or be owed, when `amount` is negative).
      * @param amount   signed amount in cents applied to each counterpart.
      * @param reason   free-text reason stored on every operation.
      *
-     * @return created transaction, or `null` if the actor has no group or persistence rolled back.
+     * @return created transaction, or `null` if the actor has no group, an obligor is not in it,
+     *         or persistence rolled back.
      */
     @Transactional
     operator fun invoke(
@@ -65,16 +74,25 @@ class EachOweService(
             log.debug(AppMarkers.DEBT) { "each-owe skipped zero amount person=${personId.value}" }
             return Transaction(obligors.size, 0, 0, listOf())
         }
-        val groupId = personRepository[personId]?.groupId ?: run {
+        val actor = personRepository[personId] ?: run {
             log.warn(AppMarkers.DEBT) { "each-owe no group person=${personId.value}" }
             return null
         }
+        val groupId = actor.groupId
         LogContext.setGroup(groupId)
+        val counterparts = obligors.distinct()
+        val members = personRepository.getPeopleInGroup(groupId).map { it.id }.toSet()
+        if (!members.containsAll(counterparts)) {
+            log.warn(AppMarkers.DEBT) { "each-owe foreign obligors person=${personId.value}" }
+            return null
+        }
+        debtRepository.lockBalances(groupId)
         val balances = collectBalances(personId, groupId)
+        val storedReason = reason.take(DebtRules.MAX_REASON_LENGTH)
         val result = mutableListOf<DebtOperation>()
         val txId = debtRepository.getNextTransactionId(groupId)
         val now = Instant.now()
-        for (obligorId in obligors) {
+        for (obligorId in counterparts) {
             if (personId == obligorId) continue
             val minmax = minOf(personId, obligorId) to maxOf(personId, obligorId)
             val balance = balances[minmax.first.value to minmax.second.value] ?: 0L
@@ -85,11 +103,12 @@ class EachOweService(
                     minmax.first,
                     minmax.second,
                     signedAmount,
-                    reason,
+                    storedReason,
                     OperationType.DEBT,
                     txId,
                     groupId,
                     now,
+                    createdBy = personId,
                 ) ?: return rollback(txId, groupId)
                 continue
             }
@@ -99,11 +118,12 @@ class EachOweService(
                     minmax.first,
                     minmax.second,
                     signedAmount,
-                    reason,
+                    storedReason,
                     OperationType.RETURN,
                     txId,
                     groupId,
                     now,
+                    createdBy = personId,
                 ) ?: return rollback(txId, groupId)
                 continue
             }
@@ -111,31 +131,36 @@ class EachOweService(
                 minmax.first,
                 minmax.second,
                 -balance,
-                reason,
+                storedReason,
                 OperationType.RETURN,
                 txId,
                 groupId,
                 now,
-                true
+                true,
+                createdBy = personId,
             ) ?: return rollback(txId, groupId)
             result += debtRepository.addDebt(
                 minmax.first,
                 minmax.second,
                 newBalance,
-                reason,
+                storedReason,
                 OperationType.DEBT,
                 txId,
                 groupId,
                 now,
+                createdBy = personId,
             ) ?: return rollback(txId, groupId)
         }
         if (result.isNotEmpty()) {
             notifyGroupDebtsChanged(liveUpdates, groupId)
+            result.byCounterpart(personId).forEach { (counterpart, operations) ->
+                pushAfterCommit(push, listOf(counterpart), PushFormatter.debt(actor, operations))
+            }
         }
         log.info(AppMarkers.DEBT) {
             "each-owe stored person=${personId.value} tx=$txId ops=${result.size} amount=$amount"
         }
-        return Transaction(obligors.size, amount*obligors.size, amount, result)
+        return Transaction(counterparts.size, amount*counterparts.size, amount, result)
     }
 
     /**

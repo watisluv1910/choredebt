@@ -8,7 +8,7 @@ import tk.vhhg.choredebt.model.GroupId
 import tk.vhhg.choredebt.service.GetGroupService
 
 /**
- * Pushes DivKit live updates when group debts or the group join code change.
+ * Pushes DivKit live updates when group debts, members, or the invitation change.
  *
  * Not a [tk.vhhg.choredebt.port.GroupDebtsChangedPort] bean: web applies
  * updates only after Postgres LISTEN so worker mutations still reach SSE
@@ -56,10 +56,10 @@ class DivLiveUpdateListener(
      * When `refreshSplitter` is `true`, the payload also includes a rebuilt
      * splitter widget (new member joined).
      *
-     * @param groupId group whose disposable code changed
+     * @param groupId group whose members or invitation changed
      * @param refreshSplitter whether to include `splitterWidget` in the payload
      */
-    fun onGroupCodeChanged(groupId: GroupId, refreshSplitter: Boolean) {
+    fun onGroupMembersChanged(groupId: GroupId, refreshSplitter: Boolean) {
         for (member in getGroupService(groupId)) {
             sseHub.send(
                 member.id,

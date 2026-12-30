@@ -1,5 +1,6 @@
 package tk.vhhg.choredebt.web
 
+import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
 import tk.vhhg.choredebt.log.AppMarkers
@@ -15,8 +16,10 @@ import java.util.concurrent.CopyOnWriteArrayList
  * In-memory registry of Server-Sent Events emitters keyed by person.
  *
  * [events][DebtsPageController.events] registers emitters.
- * [WebLiveUpdateListener] pushes `debts` and `chores` events
+ * [WebLiveUpdateListener] pushes `debts`, `chores`, and `members` events
  * to every member of a changed group. Failed sends unregister the emitter.
+ * A scheduled heartbeat sends an SSE comment `ping` every 15 seconds, so idle
+ * connections survive proxy timeouts and closed tabs are noticed.
  *
  */
 @Component
@@ -33,7 +36,7 @@ class WebSseHub {
      * @param emitter SSE connection with no container timeout (see [DebtsPageController.events]).
      */
     fun register(personId: PersonId, emitter: SseEmitter) {
-        emitters.getOrPut(personId) { CopyOnWriteArrayList() }.add(emitter)
+        emitters.compute(personId) { _, list -> (list ?: CopyOnWriteArrayList()).apply { add(emitter) } }
         log.debug(AppMarkers.LIVE) { "sse subscribe person=${personId.value}" }
         emitter.onCompletion { unregister(personId, emitter) }
         emitter.onTimeout { unregister(personId, emitter) }
@@ -47,28 +50,56 @@ class WebSseHub {
      * [IOException] and [IllegalStateException] drop that emitter.
      *
      * @param personId recipient.
-     * @param event event name, typically `debts` or `chores`.
+     * @param event event name: `debts`, `chores`, or `members`.
      */
     fun send(personId: PersonId, event: String) {
         val list = emitters[personId] ?: return
         for (emitter in list) {
-            try {
-                emitter.send(SseEmitter.event().name(event).data(event))
-            } catch (_: IOException) {
-                unregister(personId, emitter)
-            } catch (_: IllegalStateException) {
-                unregister(personId, emitter)
+            deliver(personId, emitter, SseEmitter.event().name(event).data(event))
+        }
+    }
+
+    /**
+     * Number of live emitters for `personId`.
+     *
+     * @param personId viewer.
+     *
+     * @return connection count, or `0`.
+     */
+    fun size(personId: PersonId): Int = emitters[personId]?.size ?: 0
+
+    /**
+     * Writes an SSE comment `ping` to every emitter; failures unregister the connection.
+     */
+    @Scheduled(fixedRate = 15_000)
+    fun heartbeat() {
+        for ((personId, list) in emitters) {
+            for (emitter in list) {
+                deliver(personId, emitter, SseEmitter.event().comment("ping"))
             }
         }
     }
 
+    private fun deliver(personId: PersonId, emitter: SseEmitter, event: SseEmitter.SseEventBuilder) {
+        try {
+            emitter.send(event)
+        } catch (_: IOException) {
+            unregister(personId, emitter)
+        } catch (_: IllegalStateException) {
+            unregister(personId, emitter)
+        }
+    }
+
     private fun unregister(personId: PersonId, emitter: SseEmitter) {
-        emitters[personId]?.remove(emitter)
+        emitters.computeIfPresent(personId) { _, list ->
+            list.remove(emitter)
+            list.ifEmpty { null }
+        }
     }
 }
 
 /**
- * Forwards group debt and chore change notifications to [WebSseHub].
+ * Forwards group debt, chore, and membership change notifications to [WebSseHub].
  *
  * Not a live-update port bean: the web app applies updates only after
  * Postgres LISTEN so a worker mutation reaches the browser once.
@@ -95,5 +126,14 @@ class WebLiveUpdateListener(
      */
     fun onGroupChoresChanged(groupId: GroupId) {
         getGroupService(groupId).forEach { hub.send(it.id, "chores") }
+    }
+
+    /**
+     * Notify every member of `groupId` with a `members` SSE event.
+     *
+     * @param groupId group whose members or invitation changed.
+     */
+    fun onGroupMembersChanged(groupId: GroupId) {
+        getGroupService(groupId).forEach { hub.send(it.id, "members") }
     }
 }

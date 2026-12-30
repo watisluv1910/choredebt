@@ -21,7 +21,6 @@ class JpaTests(
                 groupId = 1,
                 gender = null,
                 dative = "John",
-                passwordHash = "",
                 username = ""
             )
         )
@@ -31,7 +30,6 @@ class JpaTests(
                 groupId = 1,
                 gender = null,
                 dative = "Mary",
-                passwordHash = "",
                 username = ""
             )
         )
@@ -41,7 +39,6 @@ class JpaTests(
                 groupId = 1,
                 gender = null,
                 dative = "Josh",
-                passwordHash = "",
                 username = ""
             )
         )
@@ -57,7 +54,6 @@ class JpaTests(
                     groupId = 1,
                     gender = null,
                     dative = "John",
-                    passwordHash = "",
                     username = ""
                 )
             ),
@@ -67,7 +63,6 @@ class JpaTests(
                     groupId = 1,
                     gender = null,
                     dative = "Mary",
-                    passwordHash = "",
                     username = ""
                 )
             ),
@@ -77,7 +72,6 @@ class JpaTests(
                     groupId = 1,
                     gender = null,
                     dative = "Josh",
-                    passwordHash = "",
                     username = ""
                 )
             ),
@@ -109,7 +103,6 @@ class JpaTests(
                     groupId = 1,
                     gender = null,
                     dative = "John",
-                    passwordHash = "",
                     username = ""
                 )
             ),
@@ -119,7 +112,6 @@ class JpaTests(
                     groupId = 1,
                     gender = null,
                     dative = "Mary",
-                    passwordHash = "",
                     username = ""
                 )
             ),
@@ -129,7 +121,6 @@ class JpaTests(
                     groupId = 1,
                     gender = null,
                     dative = "Josh",
-                    passwordHash = "",
                     username = ""
                 )
             ),
@@ -160,7 +151,7 @@ class JpaTests(
             ))
         val all =
             debtJpaRepository.findAll().map(DebtOperationEntity::createdAt)
-        val after = debtJpaRepository.findByGroupIdAndCreatedAtGreaterThanEqual(
+        val after = debtJpaRepository.findByGroupIdAndCreatedAtGreaterThanEqualOrderByIdAsc(
             1,
             now.toEpochMilli()
         ).map(DebtOperationEntity::createdAt)

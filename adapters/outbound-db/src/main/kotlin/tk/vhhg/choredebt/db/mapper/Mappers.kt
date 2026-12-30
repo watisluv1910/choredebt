@@ -5,6 +5,7 @@ import tk.vhhg.choredebt.db.entity.toPerson
 import tk.vhhg.choredebt.model.DebtOperation
 import tk.vhhg.choredebt.model.GroupId
 import tk.vhhg.choredebt.model.OperationType
+import tk.vhhg.choredebt.model.PersonId
 import java.time.Instant
 
 
@@ -34,6 +35,7 @@ fun DebtOperationEntity.toDebtOperation() = DebtOperation(
     person2 = person2.toPerson(),
     amount = amount,
     reason = reason,
+    createdBy = createdBy?.let(::PersonId),
 )
 
 private const val MILLI_MULTIPLIER = 1000

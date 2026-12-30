@@ -11,7 +11,7 @@ import java.time.ZonedDateTime
 /**
  * Optional history list filters from the browser query string.
  *
- * @param authorId creator of the transaction (lender on the first operation), or `null`.
+ * @param authorId creator of the transaction, or `null`.
  * @param participantIds people who may appear on any operation in the transaction.
  * @param from inclusive lower bound on `createdAt`, or `null`.
  * @param toInclusive inclusive upper bound on `createdAt`, or `null`.
@@ -50,7 +50,7 @@ data class HistoryFilter(
      */
     fun matches(tx: HistoryTransaction): Boolean {
         if (dateRangeInvalid) return false
-        if (authorId != null && authorOf(tx).value != authorId) return false
+        if (authorId != null && authorOf(tx)?.value != authorId) return false
         if (participantIds.isNotEmpty() && !tx.operations.any { op ->
                 op.person1.id.value in participantIds || op.person2.id.value in participantIds
             }
@@ -84,7 +84,7 @@ data class HistoryFilter(
          * @param from `Дата и время с` value.
          * @param to `Дата и время по` value.
          * @param expanded keep the filter disclosure open.
-         * @param now Moscow wall clock used to fill missing month/year.
+         * @param now wall clock of the group; fills missing month/year and sets the zone.
          *
          * @return parsed filter, with raw strings preserved for the form.
          */
@@ -124,16 +124,14 @@ data class HistoryFilter(
         }
 
         /**
-         * Person who created the transaction: the lender on the first operation.
+         * Person who created the transaction.
          *
          * @param tx grouped history row; `operations` is non-empty.
          *
-         * @return `person1` when `amount >= 0`, otherwise `person2`.
+         * @return [author][tk.vhhg.choredebt.model.DebtOperation.author] of the first operation,
+         * or `null` for an automatic fine.
          */
-        fun authorOf(tx: HistoryTransaction): PersonId {
-            val op = tx.operations.first()
-            return if (op.amount < 0L) op.person2.id else op.person1.id
-        }
+        fun authorOf(tx: HistoryTransaction): PersonId? = tx.operations.first().author
 
         /**
          * Load one page of transactions that satisfy [filter].

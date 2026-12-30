@@ -5,14 +5,14 @@ import tk.vhhg.choredebt.model.GroupId
 /**
  * Compact Postgres NOTIFY payload for live UI refresh.
  *
- * Wire format: `DEBTS|CHORES|CODE:<groupId>:<refreshSplitter>`.
+ * Wire format: `DEBTS|CHORES|MEMBERS:<groupId>:<refreshSplitter>`.
  */
 data class LiveUpdateMessage(
     val kind: Kind,
     val groupId: GroupId,
     val refreshSplitter: Boolean = false,
 ) {
-    enum class Kind { DEBTS, CHORES, CODE }
+    enum class Kind { DEBTS, CHORES, MEMBERS }
 
     fun encode(): String = "${kind.name}:${groupId.value}:$refreshSplitter"
 

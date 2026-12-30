@@ -24,6 +24,8 @@ import java.time.Instant
  * - `hasCorrespondingDebt` – `true` when this [RETURN][OperationType.RETURN]
  *   is the first half of a two-row split that also records a following
  *   [DEBT][OperationType.DEBT] after the previous balance is fully repaid.
+ * - `createdBy` – person who recorded the operation; `null` for automatic
+ *   fines and for rows stored before authors were persisted (see [author]).
  *
  */
 data class DebtOperation(
@@ -37,11 +39,27 @@ data class DebtOperation(
     val transactionId: Long,
     val reason: String,
     val cancelled: Long? = null,
-    val hasCorrespondingDebt: Boolean = false
+    val hasCorrespondingDebt: Boolean = false,
+    val createdBy: PersonId? = null,
 ) {
     init {
         require(person1.id < person2.id) {
             "person1 must be less than person2 ($this)"
         }
     }
+
+    /**
+     * Person who added this operation, or `null` when nobody did.
+     *
+     * Rows without `createdBy` fall back to the lender, which is how authorship
+     * was derived before it was stored. Automatic fines
+     * ([CHORE][OperationType.CHORE]) have no author.
+     *
+     */
+    val author: PersonId?
+        get() = createdBy ?: when {
+            operationType == OperationType.CHORE -> null
+            amount < 0L -> person2.id
+            else -> person1.id
+        }
 }

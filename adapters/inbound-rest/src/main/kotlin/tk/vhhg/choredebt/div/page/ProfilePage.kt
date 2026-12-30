@@ -20,19 +20,19 @@ import java.nio.charset.StandardCharsets
 /**
  * Authenticated profile card (`id` `profilePage`).
  *
- * Shows username, disposable group code (copy + `choredebt://notify`), theme squares
+ * Shows username, group invitation link (copy + `choredebt://notify`), theme squares
  * (`choredebt://set-theme`), and logout via download `logout`
  * (server answers with `choredebt://drop-tokens`).
  *
  * @param username display name
- * @param groupPassword current disposable join code
+ * @param invitationUrl link that lets other people join the group
  * @param themes palettes from the database, shown after [defaultTheme]
  *
  * @return DivKit tree
  */
 internal fun DivScope.ProfilePage(
     username: String,
-    groupPassword: String,
+    invitationUrl: String,
     themes: List<Theme>,
 ): Div {
     val palettes = listOf(defaultTheme()) + themes
@@ -85,7 +85,7 @@ internal fun DivScope.ProfilePage(
                 ),
                 border = border(cornerRadius = 16),
                 items = listOf(
-                    text(text = Res.group_code_on_profile.ru, fontSize = 16).evaluate(
+                    text(text = Res.invitation_link.ru, fontSize = 16).evaluate(
                         textColor = onSecondaryTextColor(),
                     ),
                     container(
@@ -99,18 +99,18 @@ internal fun DivScope.ProfilePage(
                         ),
                         items = listOf(
                             text(
-                                text = groupPassword,
+                                text = invitationUrl,
                                 width = matchParentSize(),
-                                fontSize = 32,
+                                fontSize = 16,
                             ).evaluate(
                                 textColor = onSecondaryTextColor(),
                             )
                         ),
                         actions = listOf(
                             action(
-                                logId = "copy_group_code",
+                                logId = "copy_invitation",
                                 typed = actionCopyToClipboard(
-                                    content = contentText(value = groupPassword)
+                                    content = contentText(value = invitationUrl)
                                 )
                             ),
                             action(

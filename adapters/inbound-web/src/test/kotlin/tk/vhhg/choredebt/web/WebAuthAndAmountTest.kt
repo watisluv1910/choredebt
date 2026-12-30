@@ -1,6 +1,5 @@
 package tk.vhhg.choredebt.web
 
-import tk.vhhg.choredebt.model.AuthResult
 import tk.vhhg.choredebt.model.Balance
 import tk.vhhg.choredebt.model.DebtOperation
 import tk.vhhg.choredebt.model.Gender
@@ -9,37 +8,13 @@ import tk.vhhg.choredebt.model.HistoryTransaction
 import tk.vhhg.choredebt.model.OperationType
 import tk.vhhg.choredebt.model.Person
 import tk.vhhg.choredebt.model.PersonId
-import tk.vhhg.choredebt.port.AuthRepository
 import java.time.Instant
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.ZonedDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
-
-class WebAuthAndAmountTest {
-    @Test
-    fun parsesDecimalAndSum() {
-        assertEquals(1234L, DebtsPageController.parseAmount("12,34"))
-        assertEquals(300L, DebtsPageController.parseAmount("1+2"))
-        assertNull(DebtsPageController.parseAmount("nope"))
-    }
-
-    @Test
-    fun loginStoresTokensOnSuccess() {
-        val repo = object : AuthRepository {
-            override fun login(username: String, password: String) =
-                AuthResult.Success("a" to "r")
-            override fun register(username: String, password: String, groupPassword: String?) = error("x")
-            override fun restorePassword(username: String, newPassword: String, groupPassword: String) = error("x")
-            override fun refresh(refreshToken: String) = null
-            override fun extractUsernameAndPersonId(token: String) = "ann" to PersonId(1)
-        }
-        val result = repo.login("ann", "pw")
-        assertEquals("a", result.tokens.first)
-        assertEquals("r", result.tokens.second)
-    }
-}
 
 class WebFormatsTest {
     private val alice = Person(
@@ -113,15 +88,14 @@ class WebFormatsTest {
     }
 
     @Test
-    fun addedAtFormatsMoscowLocalTime() {
-        assertEquals(
-            "01.05.2024 17:30",
-            WebFormats.addedAt(Instant.parse("2024-05-01T14:30:00Z")),
-        )
-        assertEquals(
-            "01.05.2024",
-            WebFormats.choreAssignedDate(Instant.parse("2024-04-30T22:30:00Z")),
-        )
+    fun datesFollowTheGroupZone() {
+        val evening = Instant.parse("2024-04-30T19:30:00Z")
+        assertEquals("30.04.2024 22:30", WebFormats.addedAt(evening, HistoryDateTime.ZONE))
+        assertEquals("30.04.2024", WebFormats.choreAssignedDate(evening, HistoryDateTime.ZONE))
+
+        val vladivostok = ZoneId.of("Asia/Vladivostok")
+        assertEquals("01.05.2024 05:30", WebFormats.addedAt(evening, vladivostok))
+        assertEquals("01.05.2024", WebFormats.choreAssignedDate(evening, vladivostok))
     }
 }
 
@@ -204,6 +178,14 @@ class HistoryFilterTest {
         assertEquals(moscow(2024, 5, 1, 17, 30), filter.from)
         assertEquals(moscow(2024, 5, 1, 17, 30, 59, 999_000_000), filter.toInclusive)
         assertEquals(false, filter.dateRangeInvalid)
+    }
+
+    @Test
+    fun boundsAreInTheGroupZone() {
+        val vladivostok = now.withZoneSameInstant(ZoneId.of("Asia/Vladivostok"))
+        val filter = HistoryFilter.parse(null, null, "02.05.2024", null, now = vladivostok)
+        assertEquals(Instant.parse("2024-05-01T14:00:00Z"), filter.from)
+        assertEquals(true, filter.matches(tx))
     }
 
     @Test

@@ -28,6 +28,8 @@ object ChoreRules {
     const val DEFAULT_MISS_PRICE = 7
     /** Default automatic-fine amount in cents. */
     const val DEFAULT_PENALTY_CENTS = 20_000L
+    /** Longest stored chore name. */
+    const val MAX_NAME_LENGTH = 255
     /** Stable code for the trash chore. */
     const val CODE_TRASH = "trash"
     /** Stable code for the dishes chore. */
@@ -45,6 +47,15 @@ object ChoreRules {
      * @return `true` if `code` matches the pattern.
      */
     fun isValidCode(code: String): Boolean = CODE_PATTERN.matches(code)
+
+    /**
+     * Tell whether `name` can be stored as a chore name.
+     *
+     * @param name candidate display name.
+     *
+     * @return `true` if `name` is not blank and has at most [MAX_NAME_LENGTH] characters.
+     */
+    fun isValidName(name: String): Boolean = name.isNotBlank() && name.trim().length <= MAX_NAME_LENGTH
 
     /**
      * Compute assignment age in whole days.

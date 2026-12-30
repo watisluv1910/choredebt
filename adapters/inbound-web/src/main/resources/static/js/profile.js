@@ -111,6 +111,33 @@
         if (event.key.length === 1 && !/\d/.test(event.key)) event.preventDefault();
     });
 
+    function shareInvitation(button) {
+        var input = document.querySelector("[data-invite-url]");
+        if (!input) return;
+
+        if (navigator.share) {
+            navigator.share({title: "ChoreDebt", text: "Присоединяйся к нашему дому", url: input.value})
+                .catch(function () {
+                    /* The person closed the share sheet. */
+                });
+            return;
+        }
+
+        input.select();
+        navigator.clipboard.writeText(input.value).then(function () {
+            var label = button.textContent;
+            button.textContent = "Ссылка скопирована";
+            setTimeout(function () {
+                button.textContent = label;
+            }, 2000);
+        });
+    }
+
+    document.addEventListener("click", function (event) {
+        var share = event.target.closest("[data-invite-share]");
+        if (share) shareInvitation(share);
+    });
+
     if (document.readyState === "loading") {
         document.addEventListener("DOMContentLoaded", function () {
             syncAll(document);

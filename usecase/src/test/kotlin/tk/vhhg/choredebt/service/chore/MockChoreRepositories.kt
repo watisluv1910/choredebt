@@ -35,7 +35,7 @@ class MockChoreRepository : ChoreRepository {
     override fun find(choreId: ChoreId) = chores.find { it.id == choreId }
 
     override fun findByCode(groupId: GroupId, code: String) =
-        chores.find { it.groupId == groupId && it.code == code && !it.archived }
+        chores.find { it.groupId == groupId && it.code == code }
 
     override fun listByGroup(groupId: GroupId, includeArchived: Boolean) =
         chores.filter { it.groupId == groupId && (includeArchived || !it.archived) }
@@ -64,9 +64,10 @@ class MockChoreRepository : ChoreRepository {
         var count = 0
         val updated = responsibilities.map { row ->
             val chore = find(row.choreId)
-            if (chore?.groupId == groupId && row.personId == personId) {
+            val switched = if (active) row.paused else row.active
+            if (chore?.groupId == groupId && row.personId == personId && switched) {
                 count++
-                row.copy(active = active)
+                row.copy(active = active, paused = !active)
             } else row
         }
         responsibilities.clear()
@@ -97,6 +98,10 @@ class MockChoreEventRepository : ChoreEventRepository {
     override fun find(eventId: ChoreEventId) = events.find { it.id == eventId }
 
     override fun findOpen(choreId: ChoreId) = events.find { it.choreId == choreId && it.isOpen }
+
+    override fun deleteOpen(choreId: ChoreId) {
+        events.removeAll { it.choreId == choreId && it.isOpen }
+    }
 
     override fun listOpen(groupId: GroupId) = events.filter { it.groupId == groupId && it.isOpen }
 

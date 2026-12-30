@@ -7,33 +7,50 @@
 <main class="page-shell">
   <header th:replace="~{fragments/shell :: header}"></header>
   <div class="stack">
+    <p class="message is-ok settings-toast" role="status" th:if="${profileNotice == 'saved'}">Настройки сохранены</p>
     <section class="panel">
       <div class="panel-header">
         <div class="panel-heading">
           <h2 class="panel-title"><span class="panel-icon" aria-hidden="true">👤</span>Аккаунт</h2>
-          <p class="panel-description">Данные профиля, привязка Telegram и участие в распределении дел</p>
+          <p class="panel-description">Имя, привязка Telegram и участие в распределении дел</p>
         </div>
       </div>
       <div class="panel-body">
+        <p class="error" role="alert" th:if="${profileNotice == 'invalid-name'}">Укажите имя не длиннее 64 символов</p>
         <div class="profile-facts">
-          <p>Пользователь: <strong th:text="${currentUser.username}"></strong></p>
-          <p>Код группы: <strong th:text="${groupCode}"></strong></p>
-          <div class="profile-telegram-code">
-            <span>Код привязки Telegram: <strong th:text="${telegramCode}"></strong></span>
-            <form method="post" action="/app/profile/telegram">
-              <input type="hidden" name="_csrf" th:value="${csrfToken}">
-              <button class="icon-button profile-code-refresh" type="submit"
-                      title="Обновить код" aria-label="Обновить код привязки Telegram">
-                <svg class="profile-code-refresh-icon" viewBox="0 0 24 24"
-                     fill="none" stroke="currentColor" stroke-width="2"
-                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M21 12a9 9 0 1 1-3-6.7L21 8"></path>
-                  <path d="M21 3v5h-5"></path>
-                </svg>
-              </button>
-            </form>
+          <p>Пользователь: <strong th:text="${currentUser.username}"></strong>
+            <a class="profile-account-link" th:href="${accountUrl}" target="_blank" rel="noopener">Пароль и почта</a></p>
+        </div>
+        <form class="profile-name-form" method="post" action="/app/profile/name">
+          <input type="hidden" name="_csrf" th:value="${csrfToken}">
+          <label class="field"><span>Имя</span><input name="name" required maxlength="64" th:value="${me.name}"></label>
+          <label class="field"><span>Кому должны (дательный падеж)</span><input name="dative" maxlength="64"
+                                                                                placeholder="Алисе" th:value="${me.dative}"></label>
+          <label class="field">
+            <span>Как о вас писать</span>
+            <select name="gender">
+              <option value="UNKNOWN" th:selected="${me.gender.name() == 'UNKNOWN'}">Не указано</option>
+              <option value="FEMALE" th:selected="${me.gender.name() == 'FEMALE'}">Она должна, вернула</option>
+              <option value="MALE" th:selected="${me.gender.name() == 'MALE'}">Он должен, вернул</option>
+            </select>
+          </label>
+          <div class="form-actions">
+            <button class="primary-button" type="submit">Сохранить имя</button>
           </div>
-          <p class="hint">Отправьте боту <code>/start КОД</code></p>
+        </form>
+        <div class="profile-participation">
+          <span>
+            <strong>Telegram</strong>
+            <small th:if="${telegramLinked}">Привязан. Напоминания приходят в личные сообщения</small>
+            <small th:unless="${telegramLinked}">Напоминания и команды в личных сообщениях бота</small>
+            <small th:if="${telegramUrl == null}">Отправьте боту <code th:text="${'/start ' + telegramCode}">/start</code></small>
+          </span>
+          <a class="secondary" th:if="${telegramUrl != null}" th:href="${telegramUrl}" target="_blank" rel="noopener"
+             th:text="${telegramLinked ? 'Привязать другой' : 'Привязать'}">Привязать</a>
+          <form class="participation-toggle-form" method="post" action="/app/profile/telegram" th:if="${telegramUrl == null}">
+            <input type="hidden" name="_csrf" th:value="${csrfToken}">
+            <button class="secondary" type="submit">Обновить</button>
+          </form>
         </div>
         <div class="profile-participation">
           <span>
@@ -57,7 +74,7 @@
         <div class="profile-participation" th:if="${settings != null}">
           <span>
             <strong>Штрафы</strong>
-            <small>Автоматически начислять штрафы за просроченные дела</small>
+            <small>Автоматически начислять штрафы за просроченные дела, у которых включён штраф</small>
           </span>
           <form class="participation-toggle-form" method="post" action="/app/profile/penalty-enabled">
             <input type="hidden" name="_csrf" th:value="${csrfToken}">
@@ -72,6 +89,61 @@
               <span th:text="${settings.penaltyEnabled ? 'Включены' : 'Выключены'}">Выключены</span>
             </button>
           </form>
+        </div>
+      </div>
+    </section>
+    <section class="panel">
+      <div class="panel-header">
+        <div class="panel-heading">
+          <h2 class="panel-title"><span class="panel-icon" aria-hidden="true">📱</span>Приложение</h2>
+          <p class="panel-description">ChoreDebt на экране телефона или компьютера</p>
+        </div>
+      </div>
+      <div class="panel-body">
+        <div class="profile-participation">
+          <span>
+            <strong>Установка</strong>
+            <small data-install-status>Откройте меню браузера и выберите «Установить» или «Добавить на главный экран»</small>
+          </span>
+          <button class="secondary" type="button" data-install hidden>Установить</button>
+        </div>
+        <div class="profile-participation" th:if="${pushKey != null}">
+          <span>
+            <strong>Уведомления</strong>
+            <small data-push-status>Новые долги, дела и напоминания на этом устройстве</small>
+          </span>
+          <button class="toggle-button participation-toggle" type="button" data-push disabled
+                  role="switch" aria-checked="false" aria-label="Уведомления на этом устройстве">
+            <span class="participation-toggle-track" aria-hidden="true">
+              <span class="participation-toggle-knob"></span>
+            </span>
+            <span data-push-label>Выключены</span>
+          </button>
+        </div>
+      </div>
+    </section>
+    <section class="panel" id="profile-group" data-live="members">
+      <div class="panel-header">
+        <div class="panel-heading">
+          <h2 class="panel-title"><span class="panel-icon" aria-hidden="true">👥</span>Группа</h2>
+          <p class="panel-description">Ссылка действует неделю для всех, кто её откроет</p>
+        </div>
+      </div>
+      <div class="panel-body">
+        <ul class="member-list">
+          <li class="person-name" th:each="m : ${members}">
+            <span class="avatar" aria-hidden="true">👤</span><span th:text="${m.name}"></span>
+          </li>
+        </ul>
+        <div class="invite-link" th:if="${invitationUrl != null}">
+          <label class="field"><span>Ссылка-приглашение</span><input readonly data-invite-url th:value="${invitationUrl}"></label>
+          <div class="form-actions">
+            <form method="post" action="/app/profile/invitation">
+              <input type="hidden" name="_csrf" th:value="${csrfToken}">
+              <button class="secondary" type="submit">Заменить ссылку</button>
+            </form>
+            <button class="primary-button" type="button" data-invite-share>Пригласить</button>
+          </div>
         </div>
       </div>
     </section>
@@ -98,7 +170,7 @@
                      th:value="${timezoneRaw}">
             </div>
           </label>
-          <label class="field"><span>Час напоминания</span><input name="reminderHour" type="number" min="0" max="23" th:value="${settings.reminderHour}"></label>
+          <label class="field"><span>Час напоминания</span><input name="reminderHour" type="number" min="0" max="23" required th:value="${settings.reminderHour}"></label>
           <label class="field"><span>Telegram chat id группы</span><input name="telegramGroupChatId" th:value="${settings.telegramGroupChatId}"></label>
           <div class="form-actions">
             <button class="primary-button" type="submit">Сохранить</button>
@@ -109,6 +181,7 @@
   </div>
 </main>
 <th:block th:replace="~{fragments/shell :: theme}"></th:block>
+<script th:replace="~{fragments/shell :: live}"></script>
 <script src="/js/profile.js"></script>
 </body>
 </html>

@@ -15,6 +15,7 @@ import tk.vhhg.choredebt.port.ChoreRepository
 import tk.vhhg.choredebt.port.GroupChoreSettingsRepository
 import tk.vhhg.choredebt.port.PersonRepository
 import tk.vhhg.choredebt.port.TelegramIdentityRepository
+import tk.vhhg.choredebt.service.PushFormatter
 import java.time.Clock
 
 /**
@@ -86,9 +87,11 @@ class ProcessOneGroupDailyJobService(
                 .mapValues { it.value!! }
 
             val groupItems = withTelegram[null].orEmpty()
+            val catalog = choreRepository.listByGroup(groupId).map { it.id }.toSet()
             val inactive = personRepository.getPeopleInGroup(groupId)
                 .filter { person ->
                     val rows = choreRepository.listResponsibilitiesForPerson(groupId, person.id)
+                        .filter { it.choreId in catalog }
                     rows.isNotEmpty() && rows.none { it.active }
                 }.map { it.name }
 
@@ -106,6 +109,8 @@ class ProcessOneGroupDailyJobService(
                 personalTodos = personal,
                 overdueMessage = ChoreReminderFormatter.overdueMessage(open, settings.zoneId, penaltiesEnabled),
                 inactiveMessage = ChoreReminderFormatter.inactiveMessage(inactive),
+                pushReminders = open.groupBy { it.assignedPerson.id }
+                    .mapValues { (_, items) -> PushFormatter.reminder(items) },
             )
         } finally {
             LogContext.clear()
@@ -116,6 +121,7 @@ class ProcessOneGroupDailyJobService(
         val now = clock.instant()
         return eventRepository.listOpen(groupId).mapNotNull { event ->
             val chore = choreRepository.find(event.choreId) ?: return@mapNotNull null
+            if (chore.archived) return@mapNotNull null
             val person = personRepository[event.assignedPersonId] ?: return@mapNotNull null
             OpenChoreItem(
                 event = event,

@@ -5,9 +5,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta id="theme-color" name="theme-color" content="#f8f7fb">
     <meta name="csrf-token" th:content="${csrfToken}">
+    <meta name="push-key" th:if="${currentUser != null and pushKey != null}" th:content="${pushKey}">
+    <meta name="htmx-config" content='{"historyCacheSize": 0, "refreshOnHistoryMiss": true}'>
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="ChoreDebt">
     <title>ChoreDebt</title>
+    <link rel="manifest" href="/manifest.json">
+    <link rel="icon" href="/icons/icon-192.png" type="image/png">
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
     <script>
         try {
+            // Copies of private pages that htmx kept in earlier versions.
+            localStorage.removeItem("htmx-history-cache");
             var saved = localStorage.getItem("choredebt-theme") || localStorage.getItem("chore-bot-theme");
             if (saved === "light" || saved === "pink" || saved === "dark") {
                 document.documentElement.dataset.theme = saved;
@@ -17,9 +26,9 @@
     </script>
     <link rel="preload" href="/fonts/inter-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-    <!--suppress HtmlUnknownTarget, HtmlLibraryLocalLibExpected -->
-    <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
+    <script src="/js/htmx.min.js" defer></script>
     <script src="/js/details.js" defer></script>
+    <script src="/js/pwa.js" defer></script>
     <link rel="stylesheet" href="/css/fonts.css">
     <link rel="stylesheet" href="/css/app.css">
     <script>
@@ -35,6 +44,7 @@
         <div class="brand-mark" aria-hidden="true" th:switch="${true}">
             <span th:case="${#strings.startsWith(nav, '/app/leaderboard')}">🏆</span>
             <span th:case="${#strings.startsWith(nav, '/app/history')}">📜</span>
+            <span th:case="${#strings.startsWith(nav, '/app/personal')}">👛</span>
             <span th:case="${#strings.startsWith(nav, '/app/profile')}">👤</span>
             <span th:case="${#strings.startsWith(nav, '/app/chores/settings')}">⚙️</span>
             <span th:case="${#strings.startsWith(nav, '/app/chores')}">✨</span>
@@ -48,6 +58,10 @@
             <th:block th:case="${#strings.startsWith(nav, '/app/history')}">
                 <p class="eyebrow">Наш дом</p>
                 <h1>История операций</h1>
+            </th:block>
+            <th:block th:case="${#strings.startsWith(nav, '/app/personal')}">
+                <p class="eyebrow">Только для вас</p>
+                <h1>Мои финансы</h1>
             </th:block>
             <th:block th:case="${#strings.startsWith(nav, '/app/profile')}">
                 <p class="eyebrow">Наш дом</p>
@@ -74,6 +88,8 @@
                    th:classappend="${#strings.startsWith(nav, '/app/debts')} ? ' is-selected'">Долги</a>
                 <a class="nav-link" href="/app/history"
                    th:classappend="${#strings.startsWith(nav, '/app/history')} ? ' is-selected'">История</a>
+                <a class="nav-link" href="/app/personal"
+                   th:classappend="${#strings.startsWith(nav, '/app/personal')} ? ' is-selected'">Личное</a>
             </div>
             <div class="nav-group">
                 <a class="nav-link" href="/app/chores"
@@ -98,22 +114,25 @@
         <span class="theme-icon" id="theme-icon" aria-hidden="true">☀</span>
     </button>
 </header>
+<div class="hero" th:fragment="guest-header(title)">
+    <div class="brand">
+        <div class="brand-mark" aria-hidden="true">✨</div>
+        <div>
+            <p class="eyebrow">Наш дом</p>
+            <h1 th:text="${title}">Вход</h1>
+            <p class="subtitle">Долги и домашние дела в одном месте.</p>
+        </div>
+    </div>
+    <div class="header-controls">
+        <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Переключить тему"
+                title="Переключить тему" hidden>
+            <span class="theme-icon" id="theme-icon" aria-hidden="true">☀</span>
+        </button>
+    </div>
+</div>
 <th:block th:fragment="theme">
     <script src="/js/theme.js"></script>
 </th:block>
-<script th:fragment="live">
-    (function () {
-        if (!window.EventSource || !document.querySelector("header")) return;
-        var es = new EventSource("/app/events");
-        es.addEventListener("debts", function () {
-            if (location.pathname.indexOf("/app/debts") === 0) location.reload();
-            if (location.pathname.indexOf("/app/history") === 0) location.reload();
-        });
-        es.addEventListener("chores", function () {
-            if (location.pathname.indexOf("/app/chores") === 0) location.reload();
-            if (location.pathname.indexOf("/app/leaderboard") === 0) location.reload();
-        });
-    })();
-</script>
+<script th:fragment="live" src="/js/live.js"></script>
 </body>
 </html>

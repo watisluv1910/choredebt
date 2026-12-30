@@ -15,40 +15,13 @@ import tk.vhhg.choredebt.div.onSecondaryTextColor
 import tk.vhhg.choredebt.div.template.inputField
 import tk.vhhg.choredebt.div.template.wideButton
 import tk.vhhg.choredebt.model.Balance
-import tk.vhhg.choredebt.model.Gender
+import tk.vhhg.choredebt.model.MoneyRules
 import tk.vhhg.choredebt.model.Person
 import tk.vhhg.choredebt.model.PersonId
+import tk.vhhg.choredebt.service.debt.DebtFormatter
 import kotlin.math.absoluteValue
 
 internal data class DebtRow(val text: String, val amount: Long)
-
-private const val CENTS_IN_UNIT = 100
-
-/**
- * Same wording as Telegram `MessageFormatter.balance`:
- * `{debtor} должен/должна {creditor.dative} {N,NN}`.
- *
- * @param balance pairwise net in cents
- *
- * @return Russian balance line
- */
-internal fun formatBalanceLine(balance: Balance): String {
-    val p1 = balance.person1
-    val p2 = balance.person2
-    return if (balance.amount > 0) {
-        val owes = if (p2.gender == Gender.FEMALE) "должна" else "должен"
-        "${p2.name} $owes ${p1.dative} ${formatBalanceAmount(balance.amount)}"
-    } else {
-        val owes = if (p1.gender == Gender.FEMALE) "должна" else "должен"
-        "${p1.name} $owes ${p2.dative} ${formatBalanceAmount(balance.amount)}"
-    }
-}
-
-private fun formatBalanceAmount(amount: Long): String =
-    "%d,%02d".format(
-        amount.absoluteValue / CENTS_IN_UNIT,
-        amount.absoluteValue % CENTS_IN_UNIT,
-    )
 
 /**
  * Splits pairwise net balances relative to the current user into:
@@ -74,7 +47,7 @@ internal fun classifyDebts(
     val hidden = mutableListOf<DebtRow>()
     for (balance in balances) {
         if (balance.amount == 0L) continue
-        val text = formatBalanceLine(balance)
+        val text = DebtFormatter.balanceLine(balance).asDivText()
         val absAmount = balance.amount.absoluteValue
         val person1 = balance.person1
         val person2 = balance.person2
@@ -135,7 +108,7 @@ internal fun DivScope.DebtsCard(
         paddings = edgeInsets(all = 16),
         items = buildList {
             shown.forEach { row ->
-                val amountStr = (row.amount / 100.0).toString()
+                val amountStr = MoneyRules.formatInput(row.amount)
                 add(wideButton(
                     text = row.text,
                     actions = listOf(
@@ -152,7 +125,7 @@ internal fun DivScope.DebtsCard(
                 ))
             }
             hidden.forEach { row ->
-                val amountStr = (row.amount / 100.0).toString()
+                val amountStr = MoneyRules.formatInput(row.amount)
                 add(
                     wideButton(
                         text = row.text,
@@ -391,7 +364,7 @@ fun DivScope.splitterPage(
                     items = listOf(
                         text(
                             fontSize = 24,
-                            text = person.name,
+                            text = person.name.asDivText(),
                         ).evaluate(
                             textColor = onSecondaryTextColor(),
                             alpha = expression("@{sel_${person.id.value} ? 1 : 0.3}")
@@ -443,18 +416,21 @@ fun DivScope.splitterPage(
 
 /**
  * Download URL in [tk.vhhg.choredebt.div.DivCommand] path form:
- * `split/amount/.../reason/.../names/...` or `each/...`.
+ * `split/amount/.../reason/.../ids/...` or `each/...`.
+ *
+ * Members are sent by id: names may repeat and may contain characters that
+ * break the expression.
  *
  * @param command `split` or `each`
- * @param members selected names are concatenated from `sel_<id>` variables
+ * @param members selected ids are concatenated from `sel_<id>` variables
  *
  * @return DivKit download action posted to `POST /div/command`
  */
 private fun DivScope.splitSubmitAction(command: String, members: List<Person>): Action {
-    val names = members.joinToString("") { person ->
-        "@{encodeUri(sel_${person.id.value} ? '${person.name},' : '')}"
+    val ids = members.joinToString("") { person ->
+        "@{encodeUri(sel_${person.id.value} ? '${person.id.value},' : '')}"
     }
-    val url = "$command/amount/@{encodeUri(money)}/reason/@{encodeUri(reason)}/names/$names"
+    val url = "$command/amount/@{encodeUri(money)}/reason/@{encodeUri(reason)}/ids/$ids"
     return action(
         logId = "split_submit",
         typed = actionDownload().evaluate(

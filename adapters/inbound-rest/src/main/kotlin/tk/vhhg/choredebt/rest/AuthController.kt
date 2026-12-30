@@ -4,6 +4,7 @@ import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.server.ResponseStatusException
 import tk.vhhg.choredebt.log.AppMarkers
@@ -34,7 +35,8 @@ class AuthController(
      * Authenticate with username and password.
      *
      * Serves `POST /auth/login`. [AuthResult.Success] becomes
-     * [AuthResponse]. Any other result is `401 Unauthorized`.
+     * [AuthResponse]. [AuthResult.Unavailable] is `503 Service Unavailable`;
+     * any other result is `401 Unauthorized`.
      *
      * @param request username and password.
      *
@@ -51,6 +53,7 @@ class AuthController(
             )
         }
         log.warn(AppMarkers.AUTH) { "rest login failed ${result::class.simpleName}" }
+        requireProvider(result)
         throw ResponseStatusException(
             HttpStatus.UNAUTHORIZED,
             "Invalid username or password"
@@ -61,16 +64,18 @@ class AuthController(
      * Create an account.
      *
      * Serves `POST /auth/register`. [AuthResult.Success] becomes
-     * [AuthResponse]. [AuthResult.InvalidUsername] is
-     * `400 Bad Request`; every other failure is `401 Unauthorized`.
+     * [AuthResponse]. [AuthResult.InvalidUsername] and
+     * [AuthResult.PasswordTooWeak] are `400 Bad Request`,
+     * [AuthResult.Unavailable] is `503 Service Unavailable`; every other
+     * failure is `401 Unauthorized`.
      *
-     * @param request username, password, and optional group join code.
+     * @param request username and password.
      *
      * @return access and refresh tokens.
      */
     @PostMapping("/register")
     fun register(@RequestBody request: RegisterRequest): AuthResponse {
-        val result = authRepo.register(request.username, request.password, request.groupPassword)
+        val result = authRepo.register(request.username, request.password)
         (result as? AuthResult.Success)?.tokens?.let {
             log.info(AppMarkers.AUTH) { "rest register ok" }
             return AuthResponse(
@@ -85,6 +90,13 @@ class AuthController(
                 "Invalid username"
             )
         }
+        if (result == AuthResult.PasswordTooWeak) {
+            throw ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Password is too weak"
+            )
+        }
+        requireProvider(result)
         throw ResponseStatusException(
             HttpStatus.UNAUTHORIZED,
             "Invalid username or password"
@@ -92,38 +104,25 @@ class AuthController(
     }
 
     /**
-     * Set a new password when the group code is known.
+     * Mail a password-reset link.
      *
-     * Serves `POST /auth/restore`. [AuthResult.Success] becomes
-     * [AuthResponse]. Any other result is `401 Unauthorized`.
+     * Serves `POST /auth/restore` and always answers `202 Accepted`, so the
+     * response does not reveal which accounts exist.
      *
-     * @param request username, new password, and group code.
-     *
-     * @return access and refresh tokens.
+     * @param request username.
      */
     @PostMapping("/restore")
-    fun restore(@RequestBody request: RestoreRequest): AuthResponse {
-        val result = authRepo.restorePassword(
-            request.username,
-            request.password,
-            request.groupPassword,
-        )
-        (result as? AuthResult.Success)?.tokens?.let {
-            log.info(AppMarkers.AUTH) { "rest restore ok" }
-            return AuthResponse(it.first, it.second)
-        }
-        log.warn(AppMarkers.AUTH) { "rest restore failed ${result::class.simpleName}" }
-        throw ResponseStatusException(
-            HttpStatus.UNAUTHORIZED,
-            "Restore failed",
-        )
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    fun restore(@RequestBody request: RestoreRequest) {
+        authRepo.requestPasswordReset(request.username)
     }
 
     /**
      * Exchange a refresh token for a new pair.
      *
      * Serves `POST /auth/refresh`. A missing or rejected token is
-     * `400 Bad Request`.
+     * `400 Bad Request`; [AuthResult.Unavailable] is `503 Service Unavailable`
+     * and the client may try the same token again.
      *
      * @param request current refresh token.
      *
@@ -131,15 +130,25 @@ class AuthController(
      */
     @PostMapping("/refresh")
     fun refresh(@RequestBody request: RefreshRequest): AuthResponse {
-        val tokens: Pair<String, String>? = authRepo.refresh(request.refreshToken)
-        tokens?.let {
+        val result = authRepo.refresh(request.refreshToken)
+        (result as? AuthResult.Success)?.tokens?.let {
             log.info(AppMarkers.AUTH) { "rest refresh ok" }
-            return AuthResponse(tokens.first, tokens.second)
+            return AuthResponse(it.first, it.second)
         }
         log.warn(AppMarkers.AUTH) { "rest refresh failed" }
+        requireProvider(result)
         throw ResponseStatusException(
             HttpStatus.BAD_REQUEST,
             "Invalid refresh token"
         )
+    }
+
+    private fun requireProvider(result: AuthResult) {
+        if (result == AuthResult.Unavailable) {
+            throw ResponseStatusException(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "Identity provider is unavailable"
+            )
+        }
     }
 }

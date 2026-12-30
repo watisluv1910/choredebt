@@ -623,6 +623,12 @@ WHERE me.choredebt_chore_id IS NOT NULL
   AND NOT (
       me.completed_at IS NULL
       AND EXISTS (
+          SELECT 1 FROM chores c WHERE c.id = me.choredebt_chore_id AND c.archived
+      )
+  )
+  AND NOT (
+      me.completed_at IS NULL
+      AND EXISTS (
           SELECT 1
           FROM chore_events ce
           WHERE ce.chore_id = me.choredebt_chore_id

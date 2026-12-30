@@ -4,7 +4,7 @@ import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
 import tk.vhhg.choredebt.db.entity.PersonEntity
 import tk.vhhg.choredebt.db.entity.TelegramLinkCodeEntity
-import tk.vhhg.choredebt.model.GroupCodeAlphabet
+import tk.vhhg.choredebt.model.LinkCodeAlphabet
 import tk.vhhg.choredebt.model.PersonId
 import tk.vhhg.choredebt.port.TelegramIdentityRepository
 import java.security.SecureRandom
@@ -15,7 +15,7 @@ import kotlin.jvm.optionals.getOrNull
  * JPA implementation of [TelegramIdentityRepository].
  *
  * Stores Telegram ids on [PersonEntity] and short-lived link codes in
- * `telegram_link_codes`. Issued codes use [GroupCodeAlphabet.CHARS]
+ * `telegram_link_codes`. Issued codes use [LinkCodeAlphabet.CHARS]
  * and expire after [LINK_TTL_SECONDS].
  *
  */
@@ -48,8 +48,8 @@ class TelegramIdentityRepositoryImpl(
      */
     override fun findByTelegramUsername(username: String): PersonId? {
         val normalized = username.removePrefix("@")
-        return personJpaRepository.findByTelegramUsername(normalized)?.id?.let(::PersonId)
-            ?: personJpaRepository.findByUsername(normalized)?.id?.let(::PersonId)
+        return personJpaRepository.findFirstByTelegramUsernameIgnoreCaseOrderByIdDesc(normalized)?.id?.let(::PersonId)
+            ?: personJpaRepository.findFirstByUsernameIgnoreCaseOrderByIdAsc(normalized)?.id?.let(::PersonId)
     }
 
     /**
@@ -66,7 +66,8 @@ class TelegramIdentityRepositoryImpl(
      * Persist Telegram identity on an existing person.
      *
      * No-op when `personId` is unknown. A leading `@` is stripped
-     * from `telegramUsername`.
+     * from `telegramUsername`. An account that was linked to somebody else is
+     * released first: `telegram_user_id` is unique.
      *
      * @param personId          person to update.
      * @param telegramUserId    Telegram `user.id`.
@@ -75,23 +76,19 @@ class TelegramIdentityRepositoryImpl(
     @Transactional
     override fun link(personId: PersonId, telegramUserId: Long, telegramUsername: String?) {
         val person = personJpaRepository.findById(personId.value).getOrNull() ?: return
-        personJpaRepository.save(
-            PersonEntity(
-                id = person.id,
-                name = person.name,
-                dative = person.dative,
-                passwordHash = person.passwordHash,
-                groupId = person.groupId,
-                gender = person.gender,
-                username = person.username,
-                telegramUserId = telegramUserId,
-                telegramUsername = telegramUsername?.removePrefix("@"),
-            )
-        )
+        val previous = personJpaRepository.findByTelegramUserId(telegramUserId)
+        if (previous != null && previous.id != person.id) {
+            previous.telegramUserId = null
+            previous.telegramUsername = null
+            personJpaRepository.saveAndFlush(previous)
+        }
+        person.telegramUserId = telegramUserId
+        person.telegramUsername = telegramUsername?.removePrefix("@")
+        personJpaRepository.save(person)
     }
 
     /**
-     * Replace any existing codes for the person and issue a new six-character code.
+     * Replace any existing codes for the person and issue a new one.
      *
      * @param personId person the code will bind.
      * @param now      clock used to compute `expires_at`.
@@ -149,9 +146,9 @@ class TelegramIdentityRepositoryImpl(
         return PersonId(row.personId)
     }
 
-    private fun generateCode(): String = buildString(6) {
-        repeat(6) {
-            append(GroupCodeAlphabet.CHARS[random.nextInt(GroupCodeAlphabet.CHARS.length)])
+    private fun generateCode(): String = buildString(LinkCodeAlphabet.LENGTH) {
+        repeat(LinkCodeAlphabet.LENGTH) {
+            append(LinkCodeAlphabet.CHARS[random.nextInt(LinkCodeAlphabet.CHARS.length)])
         }
     }
 

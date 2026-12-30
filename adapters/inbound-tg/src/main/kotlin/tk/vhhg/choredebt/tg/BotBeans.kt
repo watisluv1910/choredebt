@@ -1,7 +1,7 @@
 package tk.vhhg.choredebt.tg
 
 import org.springframework.beans.factory.annotation.Qualifier
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.telegram.telegrambots.meta.TelegramBotsApi
@@ -13,15 +13,16 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 import tk.vhhg.choredebt.log.AppMarkers
 
 /**
- * Telegram long-polling beans, created only when `bot.token` is set.
+ * Telegram long-polling beans, created only when `bot.token` is not blank.
  *
- * [ChoreReminderScheduler] is a separate `@Component` and still
+ * Compose always passes `BOT_TOKEN`, empty when the bot is off, so the presence
+ * of the property is not enough. [ChoreReminderScheduler] is a separate `@Component` and still
  * runs without a token. [TelegramReminderDelivery] then no-ops because
  * [TelegramBot] is absent.
  *
  */
 @Configuration
-@ConditionalOnProperty(prefix = "bot", name = ["token"], matchIfMissing = false)
+@ConditionalOnExpression($$"!'${bot.token:}'.isBlank()")
 class BotBeans {
 
     private val log = KotlinLogging.logger {}

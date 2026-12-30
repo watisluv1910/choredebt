@@ -41,11 +41,12 @@ object ChoreReminderFormatter {
     /**
      * Format overdue copy for punishable chores that are [ChoreUrgency.OVERDUE].
      *
-     * When `penaltiesEnabled` is `true`, appends a line that fines are being charged.
+     * When `penaltiesEnabled` is `true` and at least one listed chore is fined,
+     * appends a line that fines are being charged.
      *
      * @param items            all open items; non-overdue or non-punishable rows are omitted.
      * @param zone             timezone used by [RussianDates.format].
-     * @param penaltiesEnabled whether to mention that fines are accruing.
+     * @param penaltiesEnabled whether the group charges automatic fines.
      *
      * @return the message body, or `null` when there are no overdue punishable items.
      */
@@ -65,7 +66,7 @@ object ChoreReminderFormatter {
                 appendLine(")")
                 appendLine()
             }
-            if (penaltiesEnabled) {
+            if (penaltiesEnabled && overdue.any { it.chore.penaltyEnabled }) {
                 appendLine("Начисляются штрафы")
             }
         }.trimEnd()

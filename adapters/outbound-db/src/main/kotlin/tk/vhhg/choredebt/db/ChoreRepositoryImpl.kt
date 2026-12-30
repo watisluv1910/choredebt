@@ -157,18 +157,19 @@ class ChoreRepositoryImpl(
     }
 
     /**
-     * Set `active` on every responsibility this person has in the group.
+     * Pause active rows or resume paused ones for this person in the group.
      *
      * @param groupId  group whose chore assignments are updated.
      * @param personId person whose rows are toggled.
-     * @param active   new `active` flag.
+     * @param active   `true` resumes, `false` pauses.
      *
      * @return number of responsibility rows written.
      */
     @Transactional
     override fun setPersonActive(groupId: GroupId, personId: PersonId, active: Boolean): Int {
         val rows = listResponsibilitiesForPerson(groupId, personId)
-        rows.forEach { saveResponsibility(it.copy(active = active)) }
+            .filter { if (active) it.paused else it.active }
+        rows.forEach { saveResponsibility(it.copy(active = active, paused = !active)) }
         return rows.size
     }
 }

@@ -13,6 +13,8 @@ dependencies {
     implementation(project(":adapters:inbound-rest"))
     implementation(project(":adapters:inbound-web"))
     implementation(project(":adapters:outbound-db"))
+    implementation(project(":adapters:outbound-keycloak"))
+    implementation(project(":adapters:outbound-push"))
     implementation(project(":usecase"))
     implementation(project(":domain"))
     implementation("org.springframework.boot:spring-boot-starter")

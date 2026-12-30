@@ -12,74 +12,79 @@ import kotlin.test.assertFailsWith
 class AuthControllerTest {
 
     @Test
-    fun restoreReturnsTokensOnSuccess() {
-        val repo = RecordingAuthRepository(
-            restoreResult = AuthResult.Success("access-token" to "refresh-token"),
-        )
-        val controller = AuthController(repo)
+    fun loginReturnsTokensOnSuccess() {
+        val controller = AuthController(FakeAuthRepository(AuthResult.Success("access-token" to "refresh-token")))
 
-        val response = controller.restore(
-            RestoreRequest(username = "alice", password = "new-pass", groupPassword = "GRP01"),
-        )
-
-        assertEquals("access-token", response.accessToken)
-        assertEquals("refresh-token", response.refreshToken)
         assertEquals(
-            RestoreRequest("alice", "new-pass", "GRP01"),
-            repo.lastRestoreRequest,
+            AuthResponse("access-token", "refresh-token"),
+            controller.login(LoginRequest("alice", "secret")),
         )
     }
 
     @Test
-    fun restoreReturns401WhenRestoreFails() {
-        val controller = AuthController(
-            RecordingAuthRepository(restoreResult = AuthResult.GroupCodeIncorrect),
-        )
+    fun restoreNeedsOnlyUsername() {
+        val repo = FakeAuthRepository()
 
-        val error = assertFailsWith<ResponseStatusException> {
-            controller.restore(
-                RestoreRequest(username = "alice", password = "new-pass", groupPassword = "BAD"),
-            )
-        }
+        AuthController(repo).restore(RestoreRequest(username = "alice"))
 
-        assertEquals(HttpStatus.UNAUTHORIZED, error.statusCode)
-        assertEquals("Restore failed", error.reason)
+        assertEquals("alice", repo.resetUsername)
     }
 
     @Test
-    fun registerReturns400ForInvalidUsername() {
-        val controller = AuthController(
-            RecordingAuthRepository(registerResult = AuthResult.InvalidUsername),
+    fun registerReturns400ForInvalidUsernameAndWeakPassword() {
+        val reasons = mapOf(
+            AuthResult.InvalidUsername to "Invalid username",
+            AuthResult.PasswordTooWeak to "Password is too weak",
         )
+        for ((result, reason) in reasons) {
+            val error = assertFailsWith<ResponseStatusException> {
+                AuthController(FakeAuthRepository(result)).register(RegisterRequest("-bad", "secret"))
+            }
 
-        val error = assertFailsWith<ResponseStatusException> {
-            controller.register(
-                RegisterRequest(username = "-bad", password = "secret", groupPassword = null),
-            )
+            assertEquals(HttpStatus.BAD_REQUEST, error.statusCode)
+            assertEquals(reason, error.reason)
         }
-
-        assertEquals(HttpStatus.BAD_REQUEST, error.statusCode)
-        assertEquals("Invalid username", error.reason)
     }
+
+    @Test
+    fun rejectedCredentialsAreUnauthorized() {
+        val controller = AuthController(FakeAuthRepository(AuthResult.PasswordIncorrect))
+
+        assertEquals(HttpStatus.UNAUTHORIZED, statusOf { controller.login(LoginRequest("alice", "nope")) })
+        assertEquals(HttpStatus.UNAUTHORIZED, statusOf { controller.register(RegisterRequest("alice", "nope")) })
+    }
+
+    @Test
+    fun refreshKeepsTokenUsableDuringOutage() {
+        assertEquals(
+            HttpStatus.BAD_REQUEST,
+            statusOf { AuthController(FakeAuthRepository(AuthResult.LoginExpired)).refresh(RefreshRequest("r")) },
+        )
+        assertEquals(
+            HttpStatus.SERVICE_UNAVAILABLE,
+            statusOf { AuthController(FakeAuthRepository(AuthResult.Unavailable)).refresh(RefreshRequest("r")) },
+        )
+    }
+
+    private fun statusOf(call: () -> Unit) = assertFailsWith<ResponseStatusException> { call() }.statusCode
 }
 
-private class RecordingAuthRepository(
-    private val restoreResult: AuthResult = AuthResult.GroupCodeIncorrect,
-    private val registerResult: AuthResult = AuthResult.UsernameTaken,
+private class FakeAuthRepository(
+    private val result: AuthResult = AuthResult.PasswordIncorrect,
 ) : AuthRepository {
-    var lastRestoreRequest: RestoreRequest? = null
+    var resetUsername: String? = null
 
-    override fun login(username: String, password: String): AuthResult = error("not used")
+    override fun login(username: String, password: String): AuthResult = result
 
-    override fun register(username: String, password: String, groupPassword: String?): AuthResult =
-        registerResult
+    override fun register(username: String, password: String): AuthResult = result
 
-    override fun restorePassword(username: String, newPassword: String, groupPassword: String): AuthResult {
-        lastRestoreRequest = RestoreRequest(username, newPassword, groupPassword)
-        return restoreResult
+    override fun requestPasswordReset(username: String) {
+        resetUsername = username
     }
 
-    override fun refresh(refreshToken: String): Pair<String, String>? = error("not used")
+    override fun refresh(refreshToken: String): AuthResult = result
+
+    override fun logout(refreshToken: String) = error("not used")
 
     override fun extractUsernameAndPersonId(token: String): Pair<String, PersonId>? = error("not used")
 }

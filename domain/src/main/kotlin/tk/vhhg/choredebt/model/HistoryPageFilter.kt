@@ -5,7 +5,7 @@ import java.time.Instant
 /**
  * Optional constraints for [tk.vhhg.choredebt.port.DebtRepository.getFilteredHistoryPage].
  *
- * @param authorId creator of the transaction (lender on the first operation), or `null`.
+ * @param authorId creator of the transaction ([DebtOperation.author] of the first operation), or `null`.
  * @param participantIds people who may appear on any operation in the transaction.
  * @param from inclusive lower bound on the first operation's `createdAt`, or `null`.
  * @param toInclusive inclusive upper bound on the first operation's `createdAt`, or `null`.

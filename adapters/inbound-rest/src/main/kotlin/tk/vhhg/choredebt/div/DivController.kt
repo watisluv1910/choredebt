@@ -102,8 +102,8 @@ class DivController(
      * Apply a DivKit download patch.
      *
      * Serves `PATCH /div`. Only command name `lr` is handled; any other name
-     * returns an empty patch. `lr` query part `r` registers, `s` restores
-     * (group code required), anything else logs in.
+     * returns an empty patch. `lr` query part `r` registers, `s` mails a
+     * password-reset link, anything else logs in.
      *
      * - Success: `onAppliedActions` with `choredebt://set-tokens?access=&refresh=`
      * - Failure: `choredebt://notify?message=` with a [Res] string
@@ -135,18 +135,16 @@ class DivController(
             HttpStatus.BAD_REQUEST,
             "null username"
         )
+        if (cmd["lr"] == "s") {
+            authRepository.requestPasswordReset(username)
+            return notifyPatch(Res.password_reset_sent.ru)
+        }
         val password = cmd["password"] ?: throw ResponseStatusException(
             HttpStatus.BAD_REQUEST,
             "null password"
         )
-        val groupPassword = cmd["grp"]?.let { it.ifBlank { null } }
         val result: AuthResult = when (cmd["lr"]) {
-            "r" -> authRepository.register(username, password, groupPassword)
-            "s" -> {
-                val grp = groupPassword
-                    ?: throw ResponseStatusException(HttpStatus.BAD_REQUEST, "null grp")
-                authRepository.restorePassword(username, password, grp)
-            }
+            "r" -> authRepository.register(username, password)
             else -> authRepository.login(username, password)
         }
         if (result is AuthResult.Success) {
@@ -154,37 +152,35 @@ class DivController(
         } else {
             log.warn(AppMarkers.AUTH) { "div auth failed kind=$kind result=${result::class.simpleName}" }
         }
-        val errorText = when (result) {
-            AuthResult.GroupCodeIncorrect -> Res.group_code_incorrect_auth.ru
-            AuthResult.InvalidUsername -> Res.invalid_username.ru
-            AuthResult.PasswordIncorrect -> Res.password_incorrect.ru
-            is AuthResult.Success -> null
-            AuthResult.UsernameDoesNotExist -> Res.username_does_not_exist_auth.ru
-            AuthResult.UsernameTaken -> Res.username_taken.ru
+        return when (result) {
+            is AuthResult.Success -> {
+                val (access, refresh) = result.tokens
+                actionPatch("stokens", "choredebt://set-tokens?access=$access&refresh=$refresh")
+            }
+            AuthResult.AccountRestricted -> notifyPatch(Res.account_restricted.ru)
+            AuthResult.InvalidUsername -> notifyPatch(Res.invalid_username.ru)
+            AuthResult.PasswordIncorrect -> notifyPatch(Res.password_incorrect.ru)
+            AuthResult.PasswordTooWeak -> notifyPatch(Res.password_too_weak.ru)
+            AuthResult.UsernameTaken -> notifyPatch(Res.username_taken.ru)
+            AuthResult.LoginExpired, AuthResult.Unavailable -> notifyPatch(Res.login_unavailable.ru)
         }
-        return divanPatch {
-            val changes = patchChange(
+    }
+
+    private fun notifyPatch(message: String): String =
+        actionPatch("show_message", "choredebt://notify?message=$message")
+
+    private fun actionPatch(logId: String, url: String): String = divanPatch {
+        patch(
+            changes = patchChange(
                 id = "nonexistent",
                 items = emptyList()
-            ).asList()
-            val onAppliedActions = (result as? AuthResult.Success)?.let {
-                val (a, r) = result.tokens
-                action(
-                    logId = "stokens",
-                    url = divUrl("choredebt://set-tokens?access=$a&refresh=$r")
-                ).asList()
-            } ?: errorText?.let { msg ->
-                action(
-                    logId = "show_error",
-                    url = divUrl("choredebt://notify?message=$msg")
-                ).asList()
-            }
-            patch(
-                changes = changes,
-                onAppliedActions = onAppliedActions,
-            )
-        }.json
-    }
+            ).asList(),
+            onAppliedActions = action(
+                logId = logId,
+                url = divUrl(url)
+            ).asList(),
+        )
+    }.json
 
     private fun extractUser(authHeader: String?): Pair<String, PersonId>? = authHeader
         ?.split(" ")

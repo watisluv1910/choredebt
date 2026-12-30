@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.server.ResponseStatusException
 import tk.vhhg.choredebt.log.AppMarkers
 import tk.vhhg.choredebt.log.LogContext
+import tk.vhhg.choredebt.model.MoneyRules
 import tk.vhhg.choredebt.model.PersonId
 import tk.vhhg.choredebt.port.AuthRepository
 import tk.vhhg.choredebt.service.GetGroupService
@@ -22,8 +23,6 @@ import tk.vhhg.choredebt.service.debt.EachOweService
 import tk.vhhg.choredebt.service.debt.GetHistoryPageService
 import tk.vhhg.choredebt.service.debt.SplitDebtService
 import tools.jackson.databind.json.JsonMapper
-import java.math.BigDecimal
-import java.math.RoundingMode
 
 /**
  * Serve authenticated DivKit history paging and command downloads.
@@ -102,8 +101,9 @@ class DebtsDivController(
      * Serves `POST /div/command`. `logout` does not require a token and returns
      * a patch whose `onAppliedActions` use `choredebt://drop-tokens`.
      * `split` and `each` require a Bearer token; they parse `amount`,
-     * `reason`, and comma-separated `names`. Amounts may be sums (`1+2`)
-     * with comma or dot decimals, stored as cents. Other command names still require auth
+     * `reason`, and comma-separated member `ids` (cards cached before ids
+     * send `names`). Amounts follow [MoneyRules.parse]. An invalid amount or
+     * an empty or unknown selection is `400`. Other command names still require auth
      * and then return an empty patch.
      *
      * @param body          [DivCommand] path string.
@@ -154,16 +154,19 @@ class DebtsDivController(
         userId: PersonId,
         cmd: DivCommand,
     ): Triple<List<PersonId>, Long, String> {
-        val selectedNames = (cmd["names"] ?: "")
-            .split(",")
-            .map { it.trim() }
-            .filter { it.isNotBlank() }
-
-        val nameToId = getGroupService(userId).associateBy({ it.name }, { it.id })
-        val obligors = selectedNames.mapNotNull { nameToId[it] }
+        val members = getGroupService(userId)
+        val selectedIds = cmd["ids"].orEmpty().selection()
+        val selectedNames = cmd["names"].orEmpty().selection()
+        val obligors = members
+            .filter { it.id.value.toString() in selectedIds || it.name in selectedNames }
+            .map { it.id }
+        if (obligors.isEmpty()) {
+            log.warn(AppMarkers.DEBT) { "div command without members" }
+            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "no members")
+        }
 
         val money = cmd["amount"]
-            ?.let(::parseAmount)
+            ?.let(MoneyRules::parse)
             ?: run {
                 log.warn(AppMarkers.DEBT) { "div command invalid amount" }
                 throw ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid amount")
@@ -173,24 +176,10 @@ class DebtsDivController(
         return Triple(obligors, money, reason)
     }
 
-    companion object {
-        /** Scale from display units to stored integer cents. */
-        const val CENTS_IN_UNIT = 100
-    }
-
-    private fun parseAmount(value: String): Long? {
-        return try {
-            value.split('+')
-                .sumOf { part ->
-                    BigDecimal(part.trim().replace(',', '.'))
-                        .setScale(2, RoundingMode.HALF_UP)
-                        .multiply(BigDecimal(CENTS_IN_UNIT))
-                        .longValueExact()
-                }
-        } catch (_: NumberFormatException) {
-            null
-        }
-    }
+    private fun String.selection(): Set<String> = split(",")
+        .map { it.trim() }
+        .filter { it.isNotBlank() }
+        .toSet()
 
     private fun requireUser(authorization: String?): PersonId {
         val extracted = extractUser(authorization)
