@@ -74,8 +74,8 @@ services:
     security_opt:
       - no-new-privileges:true
     healthcheck:
-      # The image has no curl or wget.
-      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      # The image has no curl or wget. While Keycloak starts, the answer is 503 and may already name some checks as UP.
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && head -1 <&3 | grep -q ' 200 '"]
       interval: 15s
       timeout: 5s
       retries: 10
@@ -98,6 +98,10 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
       KEYCLOAK_INTERNAL_URL: http://keycloak:8080
       KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET:?Set KEYCLOAK_CLIENT_SECRET in .env}
+      # env_file hands over the whole .env; secrets of other services stay out.
+      KEYCLOAK_ADMIN_PASSWORD: ""
+      KEYCLOAK_DB_PASSWORD: ""
+      BOT_TOKEN: ""
       APP_PORT: 8080
       JAVA_TOOL_OPTIONS: "${JAVA_TOOL_OPTIONS:--XX:InitialRAMPercentage=20.0 -XX:MaxRAMPercentage=65.0 -XX:+ExitOnOutOfMemoryError}"
     ports:
@@ -132,6 +136,10 @@ services:
       DB_USER: ${DB_USER:-choredebt}
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
       BOT_TOKEN: ${BOT_TOKEN:-}
+      # env_file hands over the whole .env; secrets of other services stay out.
+      KEYCLOAK_ADMIN_PASSWORD: ""
+      KEYCLOAK_DB_PASSWORD: ""
+      KEYCLOAK_CLIENT_SECRET: ""
       JAVA_TOOL_OPTIONS: "${JAVA_TOOL_OPTIONS:--XX:InitialRAMPercentage=20.0 -XX:MaxRAMPercentage=65.0 -XX:+ExitOnOutOfMemoryError}"
     mem_limit: ${APP_MEMORY_LIMIT:-768m}
     init: true

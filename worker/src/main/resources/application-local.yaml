@@ -1,13 +1,13 @@
 # Local development only. Datasource comes from .env.local
-# (repo root or parent of worker/). Bot polling stays off unless BOT_TOKEN is set.
+# (repo root or parent of worker/), read as properties. Bot polling stays off unless BOT_TOKEN is set.
 
 spring:
   main:
     web-application-type: none
   config:
     import:
-      - optional:file:.env.local
-      - optional:file:../.env.local
+      - optional:file:.env.local[.properties]
+      - optional:file:../.env.local[.properties]
   jpa:
     hibernate:
       ddl-auto: validate
