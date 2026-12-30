@@ -18,6 +18,8 @@ internal fun fakeInvitations(
         override fun findByToken(token: String, now: Instant): GroupInvitation? = null
         override fun issue(groupId: GroupId, createdBy: PersonId, now: Instant) =
             GroupInvitation(token(), groupId, createdBy, now.plusSeconds(60))
+        override fun issueIfAbsent(groupId: GroupId, createdBy: PersonId, now: Instant) =
+            issue(groupId, createdBy, now)
         override fun revoke(groupId: GroupId) = Unit
     },
     personRepo,

@@ -61,6 +61,16 @@ interface PersonRepository {
     fun updateProfile(personId: PersonId, name: String, dative: String, gender: Gender): Boolean = false
 
     /**
+     * Serialize people who join or leave the given groups.
+     *
+     * The lock is held until the current transaction ends. Implementations
+     * without concurrent writers may ignore it.
+     *
+     * @param groupIds groups whose members are about to change.
+     */
+    fun lockMembers(groupIds: Set<GroupId>) = Unit
+
+    /**
      * Move a person to another group.
      *
      * @param personId person to move.

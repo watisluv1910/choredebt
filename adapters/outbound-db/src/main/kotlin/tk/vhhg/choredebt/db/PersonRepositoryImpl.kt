@@ -1,5 +1,6 @@
 package tk.vhhg.choredebt.db
 
+import jakarta.persistence.EntityManager
 import org.springframework.stereotype.Repository
 import tk.vhhg.choredebt.db.entity.PersonEntity
 import tk.vhhg.choredebt.db.entity.toPerson
@@ -19,6 +20,7 @@ import kotlin.jvm.optionals.getOrNull
 @Repository
 class PersonRepositoryImpl(
     private val personJpaRepository: PersonJpaRepository,
+    private val entityManager: EntityManager,
 ) : PersonRepository {
 
     /**
@@ -87,6 +89,20 @@ class PersonRepositoryImpl(
     }
 
     /**
+     * Take transaction-scoped advisory locks on the groups, always in the same order.
+     *
+     * @param groupIds groups whose membership changes are serialized.
+     */
+    override fun lockMembers(groupIds: Set<GroupId>) {
+        for (groupId in groupIds.sortedBy { it.value }) {
+            entityManager.createNativeQuery("SELECT 1 FROM pg_advisory_xact_lock(:namespace, :groupId)")
+                .setParameter("namespace", MEMBERS_LOCK_NAMESPACE)
+                .setParameter("groupId", groupId.value)
+                .resultList
+        }
+    }
+
+    /**
      * Change `persons.group_id`.
      *
      * @param personId primary key.
@@ -99,5 +115,9 @@ class PersonRepositoryImpl(
         person.groupId = groupId.value
         personJpaRepository.save(person)
         return true
+    }
+
+    private companion object {
+        const val MEMBERS_LOCK_NAMESPACE = 1_128_813_129
     }
 }

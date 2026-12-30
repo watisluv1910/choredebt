@@ -47,6 +47,36 @@ interface GroupInvitationJpaRepository : JpaRepository<GroupInvitationEntity, In
     ): Int
 
     /**
+     * Insert the group's row, or overwrite it only when it has expired.
+     *
+     * @param groupId   primary key.
+     * @param token     new link token.
+     * @param createdBy inviting person.
+     * @param expiresAt Unix seconds.
+     * @param now       Unix seconds compared to the stored `expires_at`.
+     *
+     * @return number of rows written.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(
+        value = """
+            INSERT INTO group_invitations (group_id, token, created_by, expires_at)
+            VALUES (:groupId, :token, :createdBy, :expiresAt)
+            ON CONFLICT (group_id) DO UPDATE
+            SET token = excluded.token, created_by = excluded.created_by, expires_at = excluded.expires_at
+            WHERE group_invitations.expires_at <= :now
+            """,
+        nativeQuery = true,
+    )
+    fun replaceExpired(
+        @Param("groupId") groupId: Int,
+        @Param("token") token: String,
+        @Param("createdBy") createdBy: Int,
+        @Param("expiresAt") expiresAt: Long,
+        @Param("now") now: Long,
+    ): Int
+
+    /**
      * Delete the group's row, if any.
      *
      * @param groupId primary key.

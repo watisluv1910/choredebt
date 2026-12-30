@@ -45,6 +45,20 @@ interface GroupInvitationRepository {
     fun issue(groupId: GroupId, createdBy: PersonId, now: Instant): GroupInvitation
 
     /**
+     * Issue an invitation unless the group already has a valid one.
+     *
+     * Concurrent calls return the same invitation, so every member sees a link
+     * that works.
+     *
+     * @param groupId   group people will join.
+     * @param createdBy member who invites if a new one is needed.
+     * @param now       current time used to reject expired invitations and to stamp expiry.
+     *
+     * @return the group's valid invitation.
+     */
+    fun issueIfAbsent(groupId: GroupId, createdBy: PersonId, now: Instant): GroupInvitation
+
+    /**
      * Remove the invitation of a group, if any.
      *
      * @param groupId group that should no longer be joinable.

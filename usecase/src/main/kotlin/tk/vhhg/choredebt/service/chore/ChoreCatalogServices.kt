@@ -188,6 +188,8 @@ class ArchiveChoreService(
         val existing = choreRepository.find(choreId) ?: return false
         if (existing.groupId != groupId) return false
         LogContext.setGroup(groupId)
+        // The assignment first, then its chore: completing takes the locks in this order.
+        eventRepository.findOpen(choreId)?.let { eventRepository.lock(it.id) }
         choreRepository.update(existing.copy(archived = true))
         eventRepository.deleteOpen(choreId)
         notifyGroupChoresChanged(liveUpdates, groupId)

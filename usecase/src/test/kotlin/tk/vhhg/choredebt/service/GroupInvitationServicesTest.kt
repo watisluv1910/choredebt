@@ -12,6 +12,7 @@ import tk.vhhg.choredebt.port.GroupInvitationRepository
 import tk.vhhg.choredebt.port.GroupMembersChangedPort
 import tk.vhhg.choredebt.port.LowestScoreThenFirstPicker
 import tk.vhhg.choredebt.port.PersonRepository
+import tk.vhhg.choredebt.service.chore.ArchiveChoreService
 import tk.vhhg.choredebt.service.chore.AssignDueChoresService
 import tk.vhhg.choredebt.service.chore.ChoreDraft
 import tk.vhhg.choredebt.service.chore.CreateChoreService
@@ -50,7 +51,9 @@ class GroupInvitationServicesTest {
     private val issue = IssueGroupInvitationService(invitations, people, clock, liveUpdates)
     private val preview = PreviewGroupInvitationService(invitations, people, clock)
     private val push = RecordingPushDeliveryPort()
-    private val join = JoinGroupService(invitations, people, chores, events, clock, liveUpdates, push)
+    private val join = JoinGroupService(
+        invitations, people, chores, ArchiveChoreService(chores, events, people), clock, liveUpdates, push,
+    )
 
     @Test
     fun currentInvitationIsStableUntilReplaced() {
@@ -165,6 +168,9 @@ private class InMemoryInvitations : GroupInvitationRepository {
 
     override fun issue(groupId: GroupId, createdBy: PersonId, now: Instant) =
         GroupInvitation("token-${++issued}", groupId, createdBy, now.plusSeconds(600)).also { rows[groupId] = it }
+
+    override fun issueIfAbsent(groupId: GroupId, createdBy: PersonId, now: Instant) =
+        findByGroup(groupId, now) ?: issue(groupId, createdBy, now)
 
     override fun revoke(groupId: GroupId) {
         rows.remove(groupId)

@@ -3,6 +3,7 @@
 package tk.vhhg.choredebt.db.entity
 
 import jakarta.persistence.*
+import org.hibernate.annotations.DynamicUpdate
 import tk.vhhg.choredebt.model.GroupId
 import tk.vhhg.choredebt.model.Person
 import tk.vhhg.choredebt.model.PersonId
@@ -18,8 +19,12 @@ import tk.vhhg.choredebt.model.toGender
  * Telegram fields onto the domain type. The legacy `pwd_hash` column is not
  * mapped; it only feeds the one-time migration to the provider.
  *
+ * Only changed columns are written: the profile, the group, and the Telegram
+ * link of one person may change at the same moment.
+ *
  */
 @Entity
+@DynamicUpdate
 @Table(name = "persons")
 class PersonEntity(
 
