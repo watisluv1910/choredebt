@@ -470,6 +470,33 @@ class RepoTests(
         assertEquals(null, secondJohnPage.nextCursor)
     }
 
+    @Test
+    fun storedAuthorOwnsNegativeOperationsAndFinesHaveNone() {
+        val john = personRepo.create("John", 1)
+        val pou = personRepo.create("Pou", 1)
+        EachOweService(debtRepo, personRepo)(john.id, listOf(pou.id), -500L, "returned")
+        debtRepo.addDebt(
+            personId = john.id,
+            obligorId = pou.id,
+            amount = 200L,
+            reason = "fine",
+            type = OperationType.CHORE,
+            txId = debtRepo.getNextTransactionId(GroupId(1)),
+            groupId = GroupId(1),
+            createdAt = Instant.now(),
+        ) ?: fail("addDebt returned null")
+
+        fun reasonsBy(person: Person) = debtRepo.getFilteredHistoryPage(
+            GroupId(1),
+            cursor = null,
+            limit = 20,
+            filter = HistoryPageFilter(authorId = person.id.value),
+        ).items.map { it.reason }
+
+        assertEquals(listOf("returned"), reasonsBy(john))
+        assertEquals(emptyList(), reasonsBy(pou))
+        assertEquals(null, debtRepo.getLastTransaction(GroupId(1)).single().author)
+    }
 
     @Test
     fun doesNotAllowNonExistentIdsAndRollsBackCorrectly() {

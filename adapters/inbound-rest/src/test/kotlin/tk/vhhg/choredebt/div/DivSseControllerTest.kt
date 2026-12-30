@@ -241,6 +241,7 @@ private class FakeSseDebtRepository(
         groupId: GroupId,
         createdAt: Instant,
         hasCorrespondingDebt: Boolean,
+        createdBy: PersonId?,
     ): DebtOperation? = null
     override fun getNextTransactionId(groupId: GroupId): Long = 0
     override fun getLastTransactionId(groupId: GroupId): Long =

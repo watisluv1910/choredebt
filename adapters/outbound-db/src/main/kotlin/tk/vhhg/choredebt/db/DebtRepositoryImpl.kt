@@ -31,6 +31,7 @@ class DebtRepositoryImpl(
         const val INT_SIZE_IN_BITS = 32
         /** Divides epoch milliseconds to persist `created_at` as Unix seconds. */
         const val MILLI_DIVISOR = 1000
+        private const val BALANCE_LOCK_NAMESPACE = 1_128_813_128
     }
 
     /**
@@ -46,7 +47,7 @@ class DebtRepositoryImpl(
         groupId: GroupId
     ): List<DebtOperation> {
         return debtJpaRepository
-            .findByGroupIdAndCreatedAtGreaterThanEqual(
+            .findByGroupIdAndCreatedAtGreaterThanEqualOrderByIdAsc(
                 groupId.value,
                 afterDate.serialize()
             )
@@ -200,6 +201,7 @@ class DebtRepositoryImpl(
      * @param groupId              owning group.
      * @param createdAt            stored as Unix seconds via [serialize].
      * @param hasCorrespondingDebt unused by this adapter.
+     * @param createdBy            stored as `created_by`; `null` for automatic fines.
      *
      * @return saved operation, or `null` if either person id is unknown.
      */
@@ -212,7 +214,8 @@ class DebtRepositoryImpl(
         txId: Long,
         groupId: GroupId,
         createdAt: Instant,
-        hasCorrespondingDebt: Boolean
+        hasCorrespondingDebt: Boolean,
+        createdBy: PersonId?,
     ): DebtOperation? {
         val person1 = personJpaRepository.findByIdOrNull(personId.value)
         val person2 = personJpaRepository.findByIdOrNull(obligorId.value)
@@ -226,8 +229,24 @@ class DebtRepositoryImpl(
             transactionId = txId,
             groupId = groupId.value,
             createdAt = createdAt.serialize(),
+            createdBy = createdBy?.value,
         )
         return debtJpaRepository.save(op).toDebtOperation()
+    }
+
+    /**
+     * Take a transaction-scoped advisory lock on the group's balances.
+     *
+     * Two replicas recording operations for the same pair would otherwise both
+     * read the old balance and store a repayment as a second debt.
+     *
+     * @param groupId group whose writers are serialized.
+     */
+    override fun lockBalances(groupId: GroupId) {
+        entityManager.createNativeQuery("SELECT 1 FROM pg_advisory_xact_lock(:namespace, :groupId)")
+            .setParameter("namespace", BALANCE_LOCK_NAMESPACE)
+            .setParameter("groupId", groupId.value)
+            .resultList
     }
 
     /**
@@ -264,7 +283,7 @@ class DebtRepositoryImpl(
      */
     override fun getLastTransaction(groupId: GroupId): List<DebtOperation> {
         return debtJpaRepository
-            .findByGroupIdAndTransactionId(
+            .findByGroupIdAndTransactionIdOrderByIdAsc(
                 groupId.value,
                 getLastTransactionId(groupId)
             )
@@ -284,7 +303,7 @@ class DebtRepositoryImpl(
         transactionId: Long,
     ): List<DebtOperation> {
         return debtJpaRepository
-            .findByGroupIdAndTransactionId(groupId.value, transactionId)
+            .findByGroupIdAndTransactionIdOrderByIdAsc(groupId.value, transactionId)
             .map(DebtOperationEntity::toDebtOperation)
     }
 

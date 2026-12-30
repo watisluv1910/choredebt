@@ -118,6 +118,8 @@ interface DebtRepository {
      * another operation in the same transaction
      * (a split that both closes an existing
      * balance and opens a new one).
+     * @param createdBy            person who recorded the operation, or `null`
+     * for automatic fines.
      *
      * @return stored [DebtOperation], or `null` if the write cannot
      * be completed (for example an unknown person).
@@ -131,8 +133,19 @@ interface DebtRepository {
         txId: Long,
         groupId: GroupId,
         createdAt: Instant,
-        hasCorrespondingDebt: Boolean = false
+        hasCorrespondingDebt: Boolean = false,
+        createdBy: PersonId? = null,
     ): DebtOperation?
+
+    /**
+     * Serialize writers that read balances before adding operations.
+     *
+     * The lock is held until the current transaction ends. Implementations
+     * without concurrent writers may ignore it.
+     *
+     * @param groupId group whose balances are about to change.
+     */
+    fun lockBalances(groupId: GroupId) = Unit
 
     /**
      * Allocate the next `transactionId` for a group.

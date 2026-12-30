@@ -19,9 +19,9 @@ interface DebtJpaRepository : JpaRepository<DebtOperationEntity, Long> {
      * @param groupId   owning group.
      * @param afterDate inclusive Unix-second lower bound.
      *
-     * @return matching rows.
+     * @return matching rows, oldest first.
      */
-    fun findByGroupIdAndCreatedAtGreaterThanEqual(
+    fun findByGroupIdAndCreatedAtGreaterThanEqualOrderByIdAsc(
         groupId: Int,
         afterDate: Long
     ): List<DebtOperationEntity>
@@ -37,7 +37,8 @@ interface DebtJpaRepository : JpaRepository<DebtOperationEntity, Long> {
      * @param cursor  exclusive upper bound, or `null` for the latest ids.
      * @param fromSeconds inclusive Unix-second lower bound on the first operation, or `null`.
      * @param toSeconds inclusive Unix-second upper bound on the first operation, or `null`.
-     * @param authorId lender on the first operation, or `null`.
+     * @param authorId person who added the transaction, or `null`. Rows without
+     * `createdBy` match by the lender on the first operation, except fines.
      * @param filterParticipants whether [participantIds] should be applied.
      * @param participantIds people who may appear on any operation; unused when
      * [filterParticipants] is false (pass a dummy id).
@@ -77,8 +78,11 @@ interface DebtJpaRepository : JpaRepository<DebtOperationEntity, Long> {
               WHERE x.groupId = d.groupId AND x.transactionId = d.transactionId
             )
             AND (
-              (first.amount >= 0 AND first.person1.id = :authorId)
-              OR (first.amount < 0 AND first.person2.id = :authorId)
+              first.createdBy = :authorId
+              OR (first.createdBy IS NULL AND first.operationType <> 'chore' AND (
+                (first.amount >= 0 AND first.person1.id = :authorId)
+                OR (first.amount < 0 AND first.person2.id = :authorId)
+              ))
             )
         ))
         AND (:filterParticipants = FALSE OR EXISTS (
@@ -158,9 +162,9 @@ interface DebtJpaRepository : JpaRepository<DebtOperationEntity, Long> {
      * @param groupId       owning group.
      * @param transactionId `operation_id`.
      *
-     * @return matching rows, possibly empty.
+     * @return matching rows ordered by row id, possibly empty.
      */
-    fun findByGroupIdAndTransactionId(
+    fun findByGroupIdAndTransactionIdOrderByIdAsc(
         groupId: Int,
         transactionId: Long
     ): List<DebtOperationEntity>

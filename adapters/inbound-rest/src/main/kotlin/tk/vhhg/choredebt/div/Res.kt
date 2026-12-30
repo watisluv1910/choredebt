@@ -21,7 +21,7 @@ object Res {
     val group_code_incorrect_auth = Translation("Неверный%20код%20группы", "Incorrect%20group%20code")
     val password_incorrect = Translation("Неверный%20пароль", "Password%20incorrect")
     val forgot_password = Translation("Забыли пароль? Восстановить", "Forgot password? Restore")
-    val passwords_do_not_match = Translation("Пароли%20не%20совпадают", "Passwords%20do%20not%match")
+    val passwords_do_not_match = Translation("Пароли%20не%20совпадают", "Passwords%20do%20not%20match")
     val new_password = Translation("Новый пароль", "New password")
     val password_restoration = Translation("Восстановление пароля", "Restore password")
     val how_much = Translation("сколько", "amount")

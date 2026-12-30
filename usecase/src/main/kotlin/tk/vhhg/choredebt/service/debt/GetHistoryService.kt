@@ -31,13 +31,19 @@ class GetHistoryService(
          * Default look-back window in days when `days` is omitted.
          */
         const val DEFAULT_HISTORY_LENGTH = 1L
+
+        /**
+         * Longest accepted look-back window in days.
+         */
+        const val MAX_HISTORY_LENGTH = 3650L
     }
 
     /**
      * List operations in the actor's group at or after a look-back instant.
      *
      * The cutoff is `now` minus `days`, or minus `historyLength`
-     * (default [DEFAULT_HISTORY_LENGTH]) when `days` is `null`.
+     * (default [DEFAULT_HISTORY_LENGTH]) when `days` is `null`. The window is
+     * kept within `1..`[MAX_HISTORY_LENGTH] days.
      *
      * @param personId member whose group history is requested.
      * @param days     optional look-back in days; `null` uses the default window.
@@ -48,11 +54,12 @@ class GetHistoryService(
     operator fun invoke(personId: PersonId, days: Long?): List<DebtOperation> {
         val groupId = personRepository[personId]?.groupId ?: return emptyList()
         LogContext.setGroup(groupId)
+        val window = (days ?: historyLength).coerceIn(1L, MAX_HISTORY_LENGTH)
         val afterDate =
-            Instant.now().minus(days ?: historyLength, ChronoUnit.DAYS)
+            Instant.now().minus(window, ChronoUnit.DAYS)
         val ops = debtRepository.getHistoryAtAndAfter(afterDate, groupId)
         log.debug(AppMarkers.HISTORY) {
-            "history-flat person=${personId.value} days=${days ?: historyLength} ops=${ops.size}"
+            "history-flat person=${personId.value} days=$window ops=${ops.size}"
         }
         return ops
     }

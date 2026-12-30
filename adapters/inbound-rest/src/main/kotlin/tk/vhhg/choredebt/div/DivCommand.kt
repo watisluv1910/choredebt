@@ -17,13 +17,15 @@ class DivCommand(
     /**
      * Parses a path string into [name] and [get].
      *
+     * Keys and values alternate, so a value equal to some key name stays a value.
+     *
      * @param str raw body, e.g. `lr/lr/l/username/alice/password/secret/grp/`
      */
     constructor(str: String) : this(
         str.substringBefore("/"),
         buildMap {
             val parts = str.split("/")
-            for (i in 1 until parts.size-1) {
+            for (i in 1 until parts.size-1 step 2) {
                 put(parts[i], URLDecoder.decode(parts[i+1], Charsets.UTF_8))
             }
         }
@@ -32,7 +34,7 @@ class DivCommand(
     /**
      * Returns a decoded path part, or `null` if absent.
      *
-     * @param part key such as `username`, `amount`, `names`
+     * @param part key such as `username`, `amount`, `ids`
      *
      * @return decoded value
      */

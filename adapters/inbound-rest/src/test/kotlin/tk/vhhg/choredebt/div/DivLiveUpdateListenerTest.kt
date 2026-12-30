@@ -2,10 +2,13 @@ package tk.vhhg.choredebt.div
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.springframework.http.HttpStatus
+import org.springframework.web.server.ResponseStatusException
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
 import tk.vhhg.choredebt.model.AuthResult
 import tk.vhhg.choredebt.model.Balance
@@ -208,6 +211,42 @@ class DivLiveUpdateListenerTest {
     }
 
     @Test
+    fun commandSelectsMembersByIdAndKeepsReasonsThatLookLikeKeys() {
+        val h = harness()
+        h.controller.command("split/amount/60/reason/amount/ids/${alice.id.value},", "Bearer some-token", "1.0")
+        val latest = h.debtRepo.getLastTransaction(GroupId(1)).single()
+        assertEquals("amount", latest.reason)
+        assertEquals(6000L, latest.amount)
+        assertEquals(alice.id, latest.person2.id)
+    }
+
+    @Test
+    fun commandWithoutKnownMembersIsBadRequest() {
+        val h = harness()
+        listOf("split/amount/60/reason/taxi/ids/", "each/amount/60/reason/taxi/names/Nobody").forEach { body ->
+            val error = assertFailsWith<ResponseStatusException> {
+                h.controller.command(body, "Bearer some-token", "1.0")
+            }
+            assertEquals(HttpStatus.BAD_REQUEST, error.statusCode)
+        }
+    }
+
+    @Test
+    fun commandWithHugeAmountIsBadRequest() {
+        val error = assertFailsWith<ResponseStatusException> {
+            harness().controller.command("split/amount/1e999999999/reason/x/ids/2,", "Bearer some-token", "1.0")
+        }
+        assertEquals(HttpStatus.BAD_REQUEST, error.statusCode)
+    }
+
+    @Test
+    fun copiedAmountHasNoExponent() {
+        val h = harness(listOf(Balance(me, alice, -1_234_567_890L)))
+        val card = h.factory.debtsCard(me.id)
+        assertTrue(card.contains("12345678.90"), card)
+    }
+
+    @Test
     fun cancelToEmptySendsNullLatestHistory() {
         val h = harness()
         h.hub.register(me.id, SseEmitter(0L))
@@ -336,6 +375,7 @@ private class LiveUpdateDebtRepository(
         groupId: GroupId,
         createdAt: Instant,
         hasCorrespondingDebt: Boolean,
+        createdBy: PersonId?,
     ): DebtOperation? {
         if (failAddDebt) return null
         val minId = minOf(personId, obligorId)

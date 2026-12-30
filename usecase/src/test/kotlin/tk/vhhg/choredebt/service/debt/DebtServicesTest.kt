@@ -1,12 +1,18 @@
 package tk.vhhg.choredebt.service.debt
 
 import tk.vhhg.choredebt.model.DebtOperation
+import tk.vhhg.choredebt.model.DebtRules
 import tk.vhhg.choredebt.model.GroupId
 import tk.vhhg.choredebt.model.OperationType
 import tk.vhhg.choredebt.model.PersonId
+import tk.vhhg.choredebt.service.chore.PunishmentService
 import java.time.Instant
 import kotlin.test.BeforeTest
 import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class DebtServicesTest {
 
@@ -371,6 +377,95 @@ class DebtServicesTest {
         assert(cancelDebt(PersonId(1)) == null)
 
 
+    }
+
+    @Test
+    fun testNegativeOperationBelongsToItsAuthor() {
+        groups[PersonId(1)] = GroupId(1)
+        groups[PersonId(2)] = GroupId(1)
+
+        splitService.invoke(PersonId(1), listOf(PersonId(2)), -5000, "returned")
+
+        assertNull(cancelDebt(PersonId(2)))
+        assertNotNull(cancelDebt(PersonId(1)))
+    }
+
+    @Test
+    fun testAutomaticFineCannotBeCancelled() {
+        groups[PersonId(1)] = GroupId(1)
+        groups[PersonId(2)] = GroupId(1)
+
+        assertNotNull(PunishmentService(repo, personRepo)(PersonId(1), PersonId(2), 20_000, "Посуда"))
+
+        assertNull(cancelDebt(PersonId(1)))
+        assertNull(cancelDebt(PersonId(2)))
+    }
+
+    @Test
+    fun testCancelRemovesOnlyTheConfirmedTransaction() {
+        groups[PersonId(1)] = GroupId(1)
+        groups[PersonId(2)] = GroupId(1)
+        splitService.invoke(PersonId(1), listOf(PersonId(2)), 1000, "first")
+        val confirmed = splitService.invoke(PersonId(1), listOf(PersonId(2)), 2000, "second")!!
+            .body.single().transactionId
+
+        assertNotNull(cancelDebt(PersonId(1), confirmed))
+        assertNull(cancelDebt(PersonId(1), confirmed))
+        assertEquals(listOf("first"), getHistoryService(PersonId(1), 1L).map { it.reason })
+    }
+
+    @Test
+    fun testStrangersCannotBeCharged() {
+        groups[PersonId(1)] = GroupId(1)
+        groups[PersonId(2)] = GroupId(1)
+        groups[PersonId(3)] = GroupId(2)
+
+        assertNull(eachOweService.invoke(PersonId(1), listOf(PersonId(2), PersonId(3)), 1000, "test"))
+        assertTrue(getHistoryService(PersonId(1), 1L).isEmpty())
+        assertTrue(getHistoryService(PersonId(3), 1L).isEmpty())
+    }
+
+    @Test
+    fun testSplitNeedsParticipantsAndCountsThemOnce() {
+        groups[PersonId(1)] = GroupId(1)
+        groups[PersonId(2)] = GroupId(1)
+
+        assertNull(splitService.invoke(PersonId(1), emptyList(), 1000, "test"))
+
+        val tx = splitService.invoke(PersonId(1), listOf(PersonId(2), PersonId(2)), 1000, "test")!!
+        assertEquals(1, tx.participants)
+        assertEquals(1000L, tx.body.single().amount)
+    }
+
+    @Test
+    fun testNegativeSplitCoversTheWholeAmount() {
+        groups[PersonId(1)] = GroupId(1)
+        groups[PersonId(2)] = GroupId(1)
+        groups[PersonId(3)] = GroupId(1)
+
+        val tx = splitService.invoke(
+            PersonId(1), listOf(PersonId(1), PersonId(2), PersonId(3)), -10_000, "test",
+        )!!
+        assertEquals(-3334L, tx.eachAmount)
+    }
+
+    @Test
+    fun testLongReasonIsCut() {
+        groups[PersonId(1)] = GroupId(1)
+        groups[PersonId(2)] = GroupId(1)
+
+        val tx = eachOweService.invoke(PersonId(1), listOf(PersonId(2)), 100, "р".repeat(1000))!!
+        assertEquals(DebtRules.MAX_REASON_LENGTH, tx.body.single().reason.length)
+    }
+
+    @Test
+    fun testHistoryWindowIsClamped() {
+        groups[PersonId(1)] = GroupId(1)
+        groups[PersonId(2)] = GroupId(1)
+        splitService.invoke(PersonId(1), listOf(PersonId(2)), 1000, "test")
+
+        assertEquals(1, getHistoryService(PersonId(1), Long.MAX_VALUE).size)
+        assertEquals(1, getHistoryService(PersonId(1), -5L).size)
     }
 
     @Test

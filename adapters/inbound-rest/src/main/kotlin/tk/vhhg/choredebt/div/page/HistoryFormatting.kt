@@ -5,10 +5,8 @@
 package tk.vhhg.choredebt.div.page
 
 import tk.vhhg.choredebt.model.DebtOperation
-import tk.vhhg.choredebt.model.Gender
 import tk.vhhg.choredebt.model.HistoryTransaction
-import tk.vhhg.choredebt.model.OperationType
-import tk.vhhg.choredebt.model.Person
+import tk.vhhg.choredebt.service.debt.DebtFormatter
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -16,55 +14,15 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.absoluteValue
 
-private const val CENTS_IN_UNIT = 100
-
 /**
- * Same party/verb logic as Telegram `MessageFormatter.formatOperation`, without markdown
- * escaping or a trailing reason (the card already shows [tk.vhhg.choredebt.model.HistoryTransaction.reason]).
+ * Same wording as the browser and Telegram, without a trailing reason
+ * (the card already shows [tk.vhhg.choredebt.model.HistoryTransaction.reason]).
  *
  * @param op one operation inside a history transaction
  *
  * @return Russian sentence such as `Alice должен Bob 1,00`
  */
-internal fun formatOperation(op: DebtOperation): String {
-    val amount = formatAmount(op.amount)
-    val p1: Person
-    val p2: Person
-    if (isPerson1First(op)) {
-        p1 = op.person1
-        p2 = op.person2
-    } else {
-        p2 = op.person1
-        p1 = op.person2
-    }
-    val owes = when {
-        p2.gender == Gender.FEMALE && op.operationType == OperationType.CHORE -> "внесла в общий фонд"
-        p2.gender == Gender.MALE && op.operationType == OperationType.CHORE -> "внёс в общий фонд"
-        p2.gender == Gender.MALE && op.operationType == OperationType.DEBT -> "должен"
-        p2.gender == Gender.FEMALE && op.operationType == OperationType.DEBT -> "должна"
-        p2.gender == Gender.MALE && op.operationType == OperationType.RETURN -> "вернул"
-        p2.gender == Gender.FEMALE && op.operationType == OperationType.RETURN -> "вернула"
-        op.operationType == OperationType.RETURN -> "вернул"
-        else -> "должен"
-    }
-    return if (op.operationType == OperationType.CHORE) {
-        "${p2.name} $owes $amount"
-    } else {
-        "${p2.name} $owes ${p1.dative} $amount"
-    }
-}
-
-private fun formatAmount(amount: Long): String =
-    "%d,%02d".format(
-        amount.absoluteValue / CENTS_IN_UNIT,
-        amount.absoluteValue % CENTS_IN_UNIT,
-    )
-
-private fun isPerson1First(op: DebtOperation): Boolean =
-    op.amount > 0L && op.operationType in listOf(
-        OperationType.CHORE,
-        OperationType.DEBT,
-    ) || op.amount < 0L && op.operationType == OperationType.RETURN
+internal fun formatOperation(op: DebtOperation): String = DebtFormatter.operationLine(op)
 
 /**
  * Formats `createdAt` as `dd.MM.yyyy HH:mm` in `zone`.

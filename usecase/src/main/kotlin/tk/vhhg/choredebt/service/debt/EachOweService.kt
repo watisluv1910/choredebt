@@ -39,17 +39,20 @@ class EachOweService(
      * Each selected counterpart owes the actor `amount` (or the actor owes
      * them, when `amount` is negative). If the pair already has a balance
      * in the opposite direction, the new charge is a write-off ([OperationType.RETURN])
-     * rather than an added debt. Skips the payer when they appear in `obligors`.
+     * rather than an added debt. Skips the payer when they appear in `obligors`
+     * and counts a repeated id once.
      * A zero `amount` returns an empty [Transaction] without persisting.
-     * If any insert fails, the whole transaction id is removed and this method
-     * returns `null`.
+     * If any id is outside the actor's group nothing is stored. If any insert
+     * fails, the whole transaction id is removed. Both cases return `null`.
+     * `reason` is cut to [DebtRules.MAX_REASON_LENGTH] characters.
      *
      * @param personId person creating the debt.
      * @param obligors counterparts who should owe (or be owed, when `amount` is negative).
      * @param amount   signed amount in cents applied to each counterpart.
      * @param reason   free-text reason stored on every operation.
      *
-     * @return created transaction, or `null` if the actor has no group or persistence rolled back.
+     * @return created transaction, or `null` if the actor has no group, an obligor is not in it,
+     *         or persistence rolled back.
      */
     @Transactional
     operator fun invoke(
@@ -70,11 +73,19 @@ class EachOweService(
             return null
         }
         LogContext.setGroup(groupId)
+        val counterparts = obligors.distinct()
+        val members = personRepository.getPeopleInGroup(groupId).map { it.id }.toSet()
+        if (!members.containsAll(counterparts)) {
+            log.warn(AppMarkers.DEBT) { "each-owe foreign obligors person=${personId.value}" }
+            return null
+        }
+        debtRepository.lockBalances(groupId)
         val balances = collectBalances(personId, groupId)
+        val storedReason = reason.take(DebtRules.MAX_REASON_LENGTH)
         val result = mutableListOf<DebtOperation>()
         val txId = debtRepository.getNextTransactionId(groupId)
         val now = Instant.now()
-        for (obligorId in obligors) {
+        for (obligorId in counterparts) {
             if (personId == obligorId) continue
             val minmax = minOf(personId, obligorId) to maxOf(personId, obligorId)
             val balance = balances[minmax.first.value to minmax.second.value] ?: 0L
@@ -85,11 +96,12 @@ class EachOweService(
                     minmax.first,
                     minmax.second,
                     signedAmount,
-                    reason,
+                    storedReason,
                     OperationType.DEBT,
                     txId,
                     groupId,
                     now,
+                    createdBy = personId,
                 ) ?: return rollback(txId, groupId)
                 continue
             }
@@ -99,11 +111,12 @@ class EachOweService(
                     minmax.first,
                     minmax.second,
                     signedAmount,
-                    reason,
+                    storedReason,
                     OperationType.RETURN,
                     txId,
                     groupId,
                     now,
+                    createdBy = personId,
                 ) ?: return rollback(txId, groupId)
                 continue
             }
@@ -111,22 +124,24 @@ class EachOweService(
                 minmax.first,
                 minmax.second,
                 -balance,
-                reason,
+                storedReason,
                 OperationType.RETURN,
                 txId,
                 groupId,
                 now,
-                true
+                true,
+                createdBy = personId,
             ) ?: return rollback(txId, groupId)
             result += debtRepository.addDebt(
                 minmax.first,
                 minmax.second,
                 newBalance,
-                reason,
+                storedReason,
                 OperationType.DEBT,
                 txId,
                 groupId,
                 now,
+                createdBy = personId,
             ) ?: return rollback(txId, groupId)
         }
         if (result.isNotEmpty()) {
@@ -135,7 +150,7 @@ class EachOweService(
         log.info(AppMarkers.DEBT) {
             "each-owe stored person=${personId.value} tx=$txId ops=${result.size} amount=$amount"
         }
-        return Transaction(obligors.size, amount*obligors.size, amount, result)
+        return Transaction(counterparts.size, amount*counterparts.size, amount, result)
     }
 
     /**

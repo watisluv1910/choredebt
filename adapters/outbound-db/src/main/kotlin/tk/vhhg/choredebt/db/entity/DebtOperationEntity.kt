@@ -12,6 +12,8 @@ import jakarta.persistence.*
  * `obligor` map to ordered `person1` / `person2`.
  * `amount` is a signed value in cents. `created_at` is Unix seconds.
  * `operation_id` is the shared transaction id used to group related rows.
+ * `created_by` is the person who recorded the row; it is null for automatic
+ * fines and for rows older than the column.
  *
  */
 @Entity
@@ -51,5 +53,8 @@ class DebtOperationEntity(
     val transactionId: Long,
 
     @Column(name = "group_id", nullable = false)
-    val groupId: Int
+    val groupId: Int,
+
+    @Column(name = "created_by")
+    val createdBy: Int? = null,
 )

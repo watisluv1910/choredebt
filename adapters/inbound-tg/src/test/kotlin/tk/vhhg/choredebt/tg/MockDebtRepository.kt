@@ -88,7 +88,8 @@ class MockDebtRepository(
         txId: Long,
         groupId: GroupId,
         createdAt: Instant,
-        hasCorrespondingDebt: Boolean
+        hasCorrespondingDebt: Boolean,
+        createdBy: PersonId?,
     ): DebtOperation {
         val op = DebtOperation(
             id = operations.size.toLong(),
@@ -100,7 +101,8 @@ class MockDebtRepository(
             operationType = type,
             transactionId = txId,
             reason = reason,
-            hasCorrespondingDebt = hasCorrespondingDebt
+            hasCorrespondingDebt = hasCorrespondingDebt,
+            createdBy = createdBy,
         )
         operations.add(op)
         return op

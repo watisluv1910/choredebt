@@ -26,11 +26,11 @@ class CancelDebtTransactionService(
     private val log = KotlinLogging.logger {}
 
     /**
-     * Latest group transaction if the actor owns it, without removing it.
+     * Latest group transaction if the actor added it, without removing it.
      *
      * @param personId actor who would cancel.
      *
-     * @return operations of the last transaction, or `null` when there is none or the actor does not own it.
+     * @return operations of the last transaction, or `null` when there is none or somebody else added it.
      */
     @Transactional(readOnly = true)
     fun peek(personId: PersonId): List<DebtOperation>? {
@@ -38,7 +38,7 @@ class CancelDebtTransactionService(
         val tx = debtRepository.getLastTransaction(groupId)
 
         if (tx.isEmpty()) return null
-        if (!personId.ownsTx(tx[0])) {
+        if (tx[0].author != personId) {
             log.debug(AppMarkers.HISTORY) {
                 "cancel peek denied person=${personId.value} tx=${tx[0].transactionId}"
             }
@@ -49,22 +49,28 @@ class CancelDebtTransactionService(
     }
 
     /**
-     * Cancel the latest group transaction if the actor owns it.
+     * Cancel the latest group transaction if the actor added it.
      *
-     * Ownership is the first operation's lender: [DebtOperation.person1] when
-     * `amount > 0`, otherwise [DebtOperation.person2]. Live-update listeners
-     * are notified only after a successful commit.
+     * Ownership is the first operation's [author][DebtOperation.author], so
+     * automatic fines cannot be cancelled. Live-update listeners are notified
+     * only after a successful commit.
      *
-     * @param personId actor requesting cancellation.
+     * @param personId              actor requesting cancellation.
+     * @param expectedTransactionId transaction the actor confirmed; when it is no longer the latest one
+     *                              nothing is removed. `null` skips the check.
      *
-     * @return removed operations, or `null` if there is no last transaction or the actor does not own it.
+     * @return removed operations, or `null` if there is no last transaction, it is not the expected one,
+     *         or somebody else added it.
      */
     @Transactional
-    operator fun invoke(personId: PersonId): List<DebtOperation>? {
-        val tx = peek(personId) ?: run {
-            log.warn(AppMarkers.HISTORY) { "cancel denied person=${personId.value}" }
-            return null
-        }
+    operator fun invoke(personId: PersonId, expectedTransactionId: Long? = null): List<DebtOperation>? {
+        personRepository[personId]?.groupId?.let(debtRepository::lockBalances)
+        val tx = peek(personId)
+            ?.takeIf { expectedTransactionId == null || it[0].transactionId == expectedTransactionId }
+            ?: run {
+                log.warn(AppMarkers.HISTORY) { "cancel denied person=${personId.value}" }
+                return null
+            }
 
         val groupId = tx[0].groupId
         LogContext.setGroup(groupId)
@@ -75,11 +81,5 @@ class CancelDebtTransactionService(
             "cancelled tx=${tx[0].transactionId} ops=${tx.size} person=${personId.value}"
         }
         return tx
-    }
-
-    private fun PersonId.ownsTx(op1: DebtOperation): Boolean {
-        if (op1.amount > 0 && op1.person1.id != this) return false
-        if (op1.amount < 0 && op1.person2.id != this) return false
-        return true
     }
 }

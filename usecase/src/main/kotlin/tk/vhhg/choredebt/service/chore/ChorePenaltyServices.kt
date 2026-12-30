@@ -6,6 +6,7 @@ import org.springframework.transaction.annotation.Transactional
 import tk.vhhg.choredebt.log.AppMarkers
 import tk.vhhg.choredebt.log.forLog
 import tk.vhhg.choredebt.model.ChoreRules
+import tk.vhhg.choredebt.model.DebtRules
 import tk.vhhg.choredebt.model.GroupId
 import tk.vhhg.choredebt.model.PersonId
 import tk.vhhg.choredebt.port.AlwaysClaimChorePenaltyLedger
@@ -52,6 +53,7 @@ class IncrementMissedDaysService(
         var updated = 0
         for (event in eventRepository.listOpen(groupId)) {
             val chore = choreRepository.find(event.choreId) ?: continue
+            if (chore.archived) continue
             val overdue = ChoreRules.isOverdue(event.assignedAt, now, chore.overdueAfterDays)
             val row = choreRepository.lockResponsibility(chore.id, event.assignedPersonId) ?: continue
             if (!ChoreRules.shouldIncrementMissed(row.lastIncrementDate, today, overdue)) continue
@@ -91,7 +93,7 @@ class PunishmentService(
      * @param punishedOne person who owes the fine.
      * @param other       counterpart who is owed.
      * @param amount      signed amount in cents; `0` is a no-op.
-     * @param reason      free-text reason stored on the operation.
+     * @param reason      free-text reason, cut to [DebtRules.MAX_REASON_LENGTH] characters.
      *
      * @return the created operation, or `null` if the amount is zero, a person is missing, or they are in different groups.
      */
@@ -123,7 +125,7 @@ class PunishmentService(
             personId = person1,
             obligorId = person2,
             amount = fixedAmount,
-            reason = reason,
+            reason = reason.take(DebtRules.MAX_REASON_LENGTH),
             type = tk.vhhg.choredebt.model.OperationType.CHORE,
             txId = debtRepository.getNextTransactionId(groupId),
             groupId = groupId,
@@ -182,7 +184,7 @@ class EvaluateChorePenaltiesService(
         var created = 0
         for (event in eventRepository.listOpen(groupId)) {
             val chore = choreRepository.find(event.choreId) ?: continue
-            if (!chore.punishable || !chore.penaltyEnabled) continue
+            if (chore.archived || !chore.punishable || !chore.penaltyEnabled) continue
             if (!ChoreRules.isOverdue(event.assignedAt, now, chore.overdueAfterDays)) continue
             if (!ledger.tryClaim(event.id, today)) continue
             for (other in members) {

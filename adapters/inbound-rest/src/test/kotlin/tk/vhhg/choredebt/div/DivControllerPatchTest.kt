@@ -173,6 +173,7 @@ private class PatchDebtRepository : DebtRepository {
         groupId: GroupId,
         createdAt: Instant,
         hasCorrespondingDebt: Boolean,
+        createdBy: PersonId?,
     ): DebtOperation? = null
 
     override fun getNextTransactionId(groupId: GroupId): Long = 0
